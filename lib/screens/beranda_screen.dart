@@ -14,6 +14,7 @@ import '../widgets/cincin_persen.dart';
 import '../widgets/header_hijau.dart';
 import '../widgets/judul_seksi.dart';
 import '../widgets/kartu_harga.dart';
+import '../widgets/kartu_prakiraan.dart';
 import '../widgets/kartu_tugas.dart';
 import '../widgets/kerangka_halaman.dart';
 import '../widgets/kotak_kaca.dart';
@@ -327,7 +328,12 @@ class _Seksi extends StatelessWidget {
         _MenuCepat(
           jumlahMenungguHarga: store.jumlahStatus(StatusTransaksi.menungguPenjualan),
           jumlahBelumLunas: store.jumlahBelumLunas,
-          onLengkapiHarga: belumDijual == null ? null : () => context.push(Rute.lengkapiPenjualan(belumDijual.id)),
+          // Satu catatan belum dijual: langsung ke isian harga. Lebih dari satu: pilih dulu di Riwayat.
+          onLengkapiHarga: belumDijual == null
+              ? null
+              : store.jumlahStatus(StatusTransaksi.menungguPenjualan) > 1
+              ? () => context.go(Rute.riwayatBelumDijual)
+              : () => context.push(Rute.lengkapiPenjualan(belumDijual.id)),
           onCatatBayaran: belumLunas == null ? null : () => context.push(Rute.catatPembayaran(belumLunas.id)),
         ),
         const SizedBox(height: 28),
@@ -339,6 +345,19 @@ class _Seksi extends StatelessWidget {
         KartuTugas(tugas: [for (final t in tugas) _barisTugas(context, t)]),
         // Grafik harga tampil setelah ada penjualan minimal 2 bulan.
         if (store.sayurHargaBeranda case final sayur?) ...[
+          // Prakiraan di atas grafik supaya langsung terlihat.
+          if (store.prakiraanHarga(sayur) case final harga?) ...[
+            const SizedBox(height: 28),
+            KartuPrakiraanUtama(
+              sayur: sayur,
+              bulan: store.bulanPrakiraan(sayur)!,
+              harga: harga.nilai,
+              hargaTerakhir: store.riwayatHarga(sayur).last.hargaPerKg,
+              bulanTerakhir: store.riwayatHarga(sayur).last.bulan,
+              panenKg: store.prakiraanPanen(sayur)?.nilai,
+              onTap: () => context.push(Rute.prakiraanSayur(sayur)),
+            ),
+          ],
           const SizedBox(height: 28),
           JudulSeksi(judul: 'Harga $sayur per kg'),
           const SizedBox(height: 12),

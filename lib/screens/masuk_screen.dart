@@ -33,8 +33,10 @@ class _MasukScreenState extends State<MasukScreen> {
   late final AppStore _store = context.read<AppStore>();
   late final _nama = TextEditingController(text: _store.namaPengguna ?? '');
   late final _sandi = TextEditingController(text: _store.dataContoh ? SampleData.kataSandi : '');
+
   /// Mode Buat Akun. Bisa dipindah ke Masuk (dan sebaliknya) selama belum ada akun di perangkat ini.
-  late bool _akunBaru = !_store.punyaAkun;
+  /// Dengan server, akun pemilik biasanya sudah ada (dibuat di HP lain), jadi mulai dari Masuk.
+  late bool _akunBaru = !_store.punyaAkun && !_store.pakaiServer;
   bool _sandiTerlihat = false;
   bool _sibuk = false;
   String? _galatNama;
@@ -61,20 +63,13 @@ class _MasukScreenState extends State<MasukScreen> {
     if (_galatNama != null || _galatSandi != null) return;
 
     setState(() => _sibuk = true);
-    var berhasil = true;
-    if (_akunBaru) {
-      await _store.buatAkun(nama, sandi);
-    } else {
-      berhasil = await _store.masuk(nama, sandi);
-    }
+    final galat = _akunBaru ? await _store.buatAkun(nama, sandi) : await _store.masuk(nama, sandi);
     if (!mounted) return;
     setState(() {
       _sibuk = false;
-      _galatSandi = berhasil
-          ? null
-          : (_store.punyaAkun ? 'Nama pengguna atau kata sandi salah' : 'Belum ada akun di perangkat ini. Buat akun dulu.');
+      _galatSandi = galat;
     });
-    if (berhasil) context.go(Rute.beranda);
+    if (galat == null) context.go(Rute.beranda);
   }
 
   @override
@@ -147,9 +142,7 @@ class _MasukScreenState extends State<MasukScreen> {
             teks: _sandiTerlihat ? 'Sembunyikan' : 'Lihat',
             onTap: () => setState(() => _sandiTerlihat = !_sandiTerlihat),
           ),
-          bantuan: _akunBaru
-              ? 'Minimal 8 huruf/angka dan ada angkanya'
-              : 'Tekan "Lihat" untuk menampilkan kata sandi',
+          bantuan: _akunBaru ? 'Minimal 8 huruf/angka dan ada angkanya' : 'Tekan "Lihat" untuk menampilkan kata sandi',
         ),
         const SizedBox(height: 14),
         TombolUtama(
@@ -157,20 +150,20 @@ class _MasukScreenState extends State<MasukScreen> {
           ikon: Ikon.arrowRight,
           onTap: _masuk,
         ),
-        if (!_store.punyaAkun) ...[const SizedBox(height: 4), _pindahMode()],
+        // Dengan server, akun pemilik dibuat di server (bisa belum ada walau HP ini punya akun lokal lama).
+        if (!_store.punyaAkun || _store.pakaiServer) ...[const SizedBox(height: 4), _pindahMode()],
         const SizedBox(height: 14),
         if (_akunBaru)
           _kotakInfo(
             Ikon.info,
-            'Belum ada akun di perangkat ini. Akun cukup dibuat sekali; '
-            'berikutnya kamu tinggal Masuk dengan nama pengguna dan kata sandi ini.',
+            _store.pakaiServer
+                ? 'Akun pemilik cukup dibuat sekali. Di HP lain, tinggal Masuk dengan '
+                      'nama pengguna dan kata sandi ini; datanya ikut tersalin.'
+                : 'Belum ada akun di perangkat ini. Akun cukup dibuat sekali; '
+                      'berikutnya kamu tinggal Masuk dengan nama pengguna dan kata sandi ini.',
           )
         else
-          _kotakInfo(
-            Ikon.phone,
-            'Lupa kata sandi? Hubungi tim pengembang lewat WhatsApp.',
-            onTap: _lupaSandi,
-          ),
+          _kotakInfo(Ikon.phone, 'Lupa kata sandi? Hubungi tim pengembang lewat WhatsApp.', onTap: _lupaSandi),
       ],
     );
   }
@@ -185,9 +178,12 @@ class _MasukScreenState extends State<MasukScreen> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Lupa kata sandi'),
-        content: const Text(
-          'Akun dan data tersimpan di perangkat ini, jadi kata sandi belum bisa diatur ulang lewat SMS/WhatsApp. '
-          'Hubungi tim pengembang untuk bantuan.',
+        content: Text(
+          _store.pakaiServer
+              ? 'Kata sandi belum bisa diatur ulang lewat SMS/WhatsApp. '
+                    'Hubungi tim pengembang untuk mengatur ulang kata sandi akun pemilik.'
+              : 'Akun dan data tersimpan di perangkat ini, jadi kata sandi belum bisa diatur ulang lewat SMS/WhatsApp. '
+                    'Hubungi tim pengembang untuk bantuan.',
         ),
         actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Tutup'))],
       ),

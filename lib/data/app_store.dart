@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -9,6 +11,7 @@ import 'dokumen.dart';
 import 'format.dart';
 import 'kata_sandi.dart';
 import 'prakiraan.dart';
+import 'server.dart';
 
 import '../models/draft_panen.dart';
 import '../models/harga_bulanan.dart';
@@ -16,6 +19,7 @@ import '../models/komoditas.dart';
 import '../models/notifikasi.dart';
 import '../models/ringkasan.dart';
 import '../models/transaksi.dart';
+import '../models/volume_bulanan.dart';
 import 'sample_data.dart';
 
 /// Ukuran huruf aplikasi (M30). Desain Figma memakai "Besar".
@@ -44,11 +48,13 @@ enum UkuranTampilan {
 enum PilihanPeriode { bulanIni, bulanLalu, pilihTanggal }
 
 /// Sumber data aplikasi (Provider). Data dibaca dari memori; setiap
-/// perubahan juga ditulis ke database lokal bila ada ([AppStore.dariDatabase]).
+/// perubahan juga ditulis ke database lokal bila ada ([AppStore.dariDatabase]),
+/// lalu disamakan dengan server Supabase bila tersambung ([sinkronkan]).
 class AppStore extends ChangeNotifier {
   /// Data contoh di memori dengan tanggal tetap seperti Figma (test & pratinjau).
   AppStore()
     : _db = null,
+      _server = null,
       _transaksi = List.of(SampleData.transaksi),
       _komoditas = List.of(SampleData.komoditas),
       _hariIniTetap = SampleData.hariIni,
@@ -57,8 +63,8 @@ class AppStore extends ChangeNotifier {
       _namaPengguna = SampleData.namaPengguna,
       _sudahMasuk = true;
 
-  /// Data dari database lokal; tanggal mengikuti jam HP.
-  AppStore.dariDatabase(Penyimpanan db, DataTersimpan data)
+  /// Data dari database lokal; tanggal mengikuti jam HP. [server] null = tanpa server.
+  AppStore.dariDatabase(Penyimpanan db, DataTersimpan data, {this._server})
     : _db = db,
       _transaksi = List.of(data.transaksi),
       _komoditas = List.of(data.komoditas),
@@ -72,9 +78,16 @@ class AppStore extends ChangeNotifier {
     ukuranTampilan = UkuranTampilan.values.asNameMap()[data.pengaturan[_kunciUkuranTampilan]] ?? ukuranTampilan;
     _terakhirDicadangkan = DateTime.tryParse(data.pengaturan[_kunciCadangan] ?? '');
     _notifDibaca.addAll(data.notifDibaca);
+    for (final g in jsonDecode(data.pengaturan[_kunciGantiNama] ?? '[]') as List) {
+      _gantiNamaTertunda.add((g[0] as String, g[1] as String));
+    }
   }
 
   final Penyimpanan? _db;
+  final Server? _server;
+
+  /// True bila aplikasi tersambung ke server Supabase (akun & data disalin ke server).
+  bool get pakaiServer => _server != null;
   final List<Transaksi> _transaksi;
   final List<Komoditas> _komoditas;
   final DateTime? _hariIniTetap;
@@ -97,11 +110,12 @@ class AppStore extends ChangeNotifier {
     final db = _db;
     if (db == null) return;
     _antrean = _antrean.then((_) => aksi(db)).catchError((Object e, StackTrace s) {
-      FlutterError.reportError(
-        FlutterErrorDetails(exception: e, stack: s, context: ErrorDescription('saat menyimpan ke database')),
-      );
+      _laporkan(e, s, 'saat menyimpan ke database');
     });
   }
+
+  static void _laporkan(Object e, StackTrace s, String konteks) =>
+      FlutterError.reportError(FlutterErrorDetails(exception: e, stack: s, context: ErrorDescription(konteks)));
 
   /// Selesai saat semua perubahan sudah tertulis ke database.
   Future<void> get selesaiMenyimpan => _antrean;
@@ -123,7 +137,7 @@ class AppStore extends ChangeNotifier {
 
   String? get namaPengguna => _namaPengguna;
 
-  /// False saat aplikasi baru dipasang: layar Masuk meminta membuat akun.
+  /// False saat belum ada akun di HP ini. Tanpa server, layar Masuk lalu meminta membuat akun.
   bool get punyaAkun => _namaPengguna != null;
 
   bool get sudahMasuk => _sudahMasuk;
@@ -131,25 +145,76 @@ class AppStore extends ChangeNotifier {
   /// Nama pengguna tidak membedakan huruf besar/kecil.
   static String _rapikan(String nama) => nama.trim().toLowerCase();
 
-  Future<void> buatAkun(String nama, String sandi) async {
-    await _simpanSandi(sandi, namaPengguna: _rapikan(nama));
+  static const _salahMasuk = 'Nama pengguna atau kata sandi salah';
+
+  /// Membuat akun pemilik (di server bila tersambung). Mengembalikan pesan galat, atau null bila berhasil.
+  Future<String?> buatAkun(String nama, String sandi) async {
+    final n = _rapikan(nama);
+    final server = _server;
+    if (server != null) {
+      final galat = await server.daftar(n, sandi);
+      if (galat != null) return galat;
+      if (await server.masuk(n, sandi) != HasilMasuk.berhasil) return 'Akun dibuat, tapi gagal masuk. Coba Masuk lagi.';
+    }
+    await _simpanSandi(sandi, namaPengguna: n);
     _aturSesi(true);
+    unawaited(sinkronkan());
+    return null;
   }
 
-  /// Mengembalikan false bila nama pengguna atau kata sandi salah.
-  Future<bool> masuk(String nama, String sandi) async {
-    if (!punyaAkun || _rapikan(nama) != _namaPengguna || !await _sandiCocok(sandi)) return false;
+  /// Mengembalikan pesan galat, atau null bila berhasil. Dengan server, akun diperiksa di server;
+  /// bila tidak ada internet, dipakai akun yang terakhir masuk di HP ini.
+  Future<String?> masuk(String nama, String sandi) async {
+    final n = _rapikan(nama);
+    final server = _server;
+    if (server != null) {
+      switch (await server.masuk(n, sandi)) {
+        case HasilMasuk.berhasil:
+          // Disimpan juga di HP supaya tetap bisa masuk saat tidak ada internet.
+          if (n != _namaPengguna || !await _sandiCocok(sandi)) await _simpanSandi(sandi, namaPengguna: n);
+          _aturSesi(true);
+          unawaited(sinkronkan());
+          return null;
+        case HasilMasuk.salah:
+          return _salahMasuk;
+        case HasilMasuk.gagalTerhubung:
+          if (!punyaAkun) return 'Tidak tersambung ke internet. Coba lagi.';
+      }
+    } else if (!punyaAkun) {
+      return 'Belum ada akun di perangkat ini. Buat akun dulu.';
+    }
+    if (n != _namaPengguna || !await _sandiCocok(sandi)) return _salahMasuk;
     _aturSesi(true);
-    return true;
+    return null;
   }
 
-  void keluar() => _aturSesi(false);
+  void keluar() {
+    _aturSesi(false);
+    final server = _server;
+    if (server != null) unawaited(server.keluar());
+  }
 
-  /// Mengembalikan false bila kata sandi lama salah.
-  Future<bool> ubahSandi(String lama, String baru) async {
-    if (!await _sandiCocok(lama)) return false;
+  /// Mengembalikan pesan galat, atau null bila berhasil. Dengan server perlu internet.
+  Future<String?> ubahSandi(String lama, String baru) async {
+    final server = _server;
+    if (server != null) {
+      switch (await server.masuk(_namaPengguna!, lama)) {
+        case HasilMasuk.salah:
+          return 'Kata sandi lama salah';
+        case HasilMasuk.gagalTerhubung:
+          return 'Perlu internet untuk mengganti kata sandi';
+        case HasilMasuk.berhasil:
+          try {
+            await server.ubahSandi(baru);
+          } catch (_) {
+            return 'Gagal mengganti kata sandi. Coba lagi.';
+          }
+      }
+    } else if (!await _sandiCocok(lama)) {
+      return 'Kata sandi lama salah';
+    }
     await _simpanSandi(baru, namaPengguna: _namaPengguna!);
-    return true;
+    return null;
   }
 
   Future<bool> _sandiCocok(String sandi) async {
@@ -246,12 +311,42 @@ class AppStore extends ChangeNotifier {
       if (riwayatHarga(k.nama).length >= 2) k.nama,
   ];
 
-  List<HargaBulanan> riwayatHarga(String komoditas) =>
-      _hargaContoh?[komoditas] ?? _hargaDariPenjualan(komoditas);
+  List<HargaBulanan> riwayatHarga(String komoditas) => _hargaContoh?[komoditas] ?? _hargaDariPenjualan(komoditas);
 
   /// Prakiraan harga per kg bulan depan dari riwayat harga bulanan; null bila data kurang dari 2 bulan.
   HasilPrakiraan? prakiraanHarga(String komoditas) =>
       Prakiraan.hitung([for (final h in riwayatHarga(komoditas)) h.hargaPerKg]);
+
+  /// Bulan yang diramal: sesudah bulan terakhir riwayat harga; null bila belum ada riwayat harga.
+  DateTime? bulanPrakiraan(String komoditas) {
+    final riwayat = riwayatHarga(komoditas);
+    if (riwayat.isEmpty) return null;
+    return DateTime(riwayat.last.bulan.year, riwayat.last.bulan.month + 1);
+  }
+
+  /// Berat panen (kg) tiap bulan, maksimal 6 bulan terakhir yang ada panennya. Bulan berjalan tidak ikut
+  /// karena panennya belum lengkap dan akan membuat prakiraan terlalu kecil.
+  List<VolumeBulanan> riwayatPanen(String komoditas) {
+    final awalBulanIni = DateTime(hariIni.year, hariIni.month);
+    final perBulan = <DateTime, int>{};
+    for (final t in _transaksiSayur(komoditas)) {
+      final bulan = DateTime(t.tanggalPanen.year, t.tanggalPanen.month);
+      if (!bulan.isBefore(awalBulanIni)) continue;
+      perBulan[bulan] = (perBulan[bulan] ?? 0) + t.beratPanenKg;
+    }
+    final bulan = perBulan.keys.toList()..sort();
+    return [for (final b in bulan.skip(math.max(0, bulan.length - 6))) VolumeBulanan(bulan: b, beratKg: perBulan[b]!)];
+  }
+
+  /// Prakiraan berat panen (kg) pada [bulanPrakiraan]; null bila data panen kurang dari 2 bulan.
+  HasilPrakiraan? prakiraanPanen(String komoditas) {
+    final riwayat = riwayatPanen(komoditas);
+    final target = bulanPrakiraan(komoditas);
+    if (riwayat.isEmpty || target == null) return null;
+    final terakhir = riwayat.last.bulan;
+    final langkah = (target.year - terakhir.year) * 12 + target.month - terakhir.month;
+    return Prakiraan.hitung([for (final v in riwayat) v.beratKg], langkah: math.max(1, langkah));
+  }
 
   /// Rata-rata harga per kg tiap bulan dari penjualan; 6 bulan terakhir yang ada penjualannya.
   List<HargaBulanan> _hargaDariPenjualan(String nama) {
@@ -280,7 +375,7 @@ class AppStore extends ChangeNotifier {
     if (i < 0) return;
     final baru = _transaksi[i] = ubah(_transaksi[i]);
     _tulis((db) => db.simpanTransaksi(baru));
-    notifyListeners();
+    _berubah();
   }
 
   /// M09: status berubah menjadi Menunggu Pembayaran.
@@ -400,6 +495,119 @@ class AppStore extends ChangeNotifier {
   }
 
   // ---------------------------------------------------------------------------
+  // Sinkronisasi server
+
+  static const _kunciGantiNama = 'ganti_nama_tertunda';
+
+  /// Nama komoditas yang diganti tapi belum dikirim ke server (lama, baru).
+  final List<(String, String)> _gantiNamaTertunda = [];
+
+  /// Bertambah setiap ada perubahan data di HP; dipakai untuk tahu ada perubahan saat sinkronisasi.
+  int _versiLokal = 0;
+  Timer? _jedaSinkron;
+  Future<void>? _sinkronBerjalan;
+  bool _sinkronLagi = false;
+
+  void _simpanGantiNama() => _tulis(
+    (db) => db.simpanPengaturan(
+      _kunciGantiNama,
+      jsonEncode([
+        for (final (a, b) in _gantiNamaTertunda) [a, b],
+      ]),
+    ),
+  );
+
+  /// Data diubah di HP: tampilan diperbarui dan server disamakan sebentar lagi.
+  void _berubah() {
+    _versiLokal++;
+    notifyListeners();
+    if (_server == null) return;
+    _jedaSinkron?.cancel();
+    _jedaSinkron = Timer(const Duration(seconds: 2), sinkronkan);
+  }
+
+  /// Menyamakan data HP dan server. Untuk tiap catatan/komoditas, versi yang terakhir diubah
+  /// yang dipakai; yang hanya ada di satu sisi disalin ke sisi lain. Bila gagal (mis. tidak ada
+  /// internet) data tetap aman di HP dan dicoba lagi pada perubahan atau pembukaan berikutnya.
+  /// Bila dipanggil saat sinkronisasi masih berjalan, diulang sekali lagi setelahnya.
+  Future<void> sinkronkan() {
+    final berjalan = _sinkronBerjalan;
+    if (berjalan != null) {
+      _sinkronLagi = true;
+      return berjalan;
+    }
+    return _sinkronBerjalan = () async {
+      do {
+        _sinkronLagi = false;
+        await _sinkronSekali();
+      } while (_sinkronLagi);
+    }().whenComplete(() => _sinkronBerjalan = null);
+  }
+
+  Future<void> _sinkronSekali() async {
+    final server = _server;
+    final db = _db;
+    if (server == null || db == null || !_sudahMasuk || !server.sudahMasuk) return;
+    try {
+      while (_gantiNamaTertunda.isNotEmpty) {
+        final (lama, baru) = _gantiNamaTertunda.first;
+        await server.gantiNamaKomoditas(lama, baru);
+        _gantiNamaTertunda.removeAt(0);
+        _simpanGantiNama();
+      }
+
+      await selesaiMenyimpan;
+      final versi = _versiLokal;
+      final lokal = await db.waktuDiubah();
+      final dariServer = await server.unduh();
+      // Ada perubahan di HP selama mengunduh: ulangi supaya perubahan itu tidak tertimpa.
+      if (versi != _versiLokal) {
+        _sinkronLagi = true;
+        return;
+      }
+
+      // Server -> HP
+      var adaBaru = false;
+      final waktuServerT = <String, DateTime>{};
+      for (final b in dariServer.transaksi) {
+        waktuServerT[b.data.id] = b.diubah;
+        final w = lokal.transaksi[b.data.id];
+        if (w != null && !b.diubah.isAfter(w)) continue;
+        final i = _transaksi.indexWhere((t) => t.id == b.data.id);
+        i < 0 ? _transaksi.add(b.data) : _transaksi[i] = b.data;
+        _tulis((db) => db.simpanTransaksi(b.data, diubah: b.diubah));
+        adaBaru = true;
+      }
+      final waktuServerK = <String, DateTime>{};
+      for (final b in dariServer.komoditas) {
+        waktuServerK[b.data.nama] = b.diubah;
+        final w = lokal.komoditas[b.data.nama];
+        if (w != null && !b.diubah.isAfter(w)) continue;
+        final i = _komoditas.indexWhere((k) => k.nama == b.data.nama);
+        i < 0 ? _komoditas.add(b.data) : _komoditas[i] = b.data;
+        _tulis((db) => db.simpanKomoditas(b.data, diubah: b.diubah));
+        adaBaru = true;
+      }
+      if (adaBaru) notifyListeners();
+
+      // HP -> server
+      bool lebihBaru(DateTime? diHp, DateTime? diServer) =>
+          diHp != null && (diServer == null || diHp.isAfter(diServer));
+      await server.unggahTransaksi([
+        for (final t in _transaksi)
+          if (lebihBaru(lokal.transaksi[t.id], waktuServerT[t.id])) (data: t, diubah: lokal.transaksi[t.id]!),
+      ]);
+      await server.unggahKomoditas([
+        for (final (i, k) in _komoditas.indexed)
+          if (lebihBaru(lokal.komoditas[k.nama], waktuServerK[k.nama]))
+            (data: k, diubah: lokal.komoditas[k.nama]!, urutan: i),
+      ]);
+    } catch (e, s) {
+      _laporkan(e, s, 'saat sinkronisasi dengan server');
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   // Pengaturan (M30)
 
   static const _kunciUkuranHuruf = 'ukuran_huruf';
@@ -479,7 +687,7 @@ class AppStore extends ChangeNotifier {
   void tambahKomoditas(Komoditas k) {
     _komoditas.add(k);
     _tulis((db) => db.tambahKomoditas(k));
-    notifyListeners();
+    _berubah();
   }
 
   /// Bila namanya berubah, catatan panen komoditas itu ikut memakai nama baru.
@@ -493,7 +701,11 @@ class AppStore extends ChangeNotifier {
       }
     }
     _tulis((db) => db.ubahKomoditas(namaLama, baru));
-    notifyListeners();
+    if (baru.nama != namaLama && pakaiServer) {
+      _gantiNamaTertunda.add((namaLama, baru.nama));
+      _simpanGantiNama();
+    }
+    _berubah();
   }
 
   /// Saringan daftar komoditas (M12, diatur di M29): null = semua, true = aktif, false = nonaktif.
@@ -535,7 +747,8 @@ class AppStore extends ChangeNotifier {
   String simpanPanen() {
     final d = draftPanen;
     final angka = _transaksi.map((t) => int.tryParse(t.nomor.substring(3)) ?? 0).fold(0, math.max) + 1;
-    final id = 't$angka';
+    // Unik antar-HP (data digabung di server); waktu nyata, bukan [hariIni] yang tetap di data contoh.
+    final id = 't${DateTime.now().microsecondsSinceEpoch}';
     _transaksi.add(
       Transaksi(
         id: id,
@@ -549,7 +762,7 @@ class AppStore extends ChangeNotifier {
     _draft = null;
     final baru = _transaksi.last;
     _tulis((db) => db.simpanTransaksi(baru));
-    notifyListeners();
+    _berubah();
     return id;
   }
 

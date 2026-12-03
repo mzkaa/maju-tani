@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:maju_tani/data/app_store.dart';
 import 'package:maju_tani/data/database.dart';
+import 'package:maju_tani/data/format.dart';
 import 'package:maju_tani/models/komoditas.dart';
 import 'package:maju_tani/models/transaksi.dart';
 import 'package:maju_tani/router.dart';
@@ -84,7 +85,7 @@ void main() {
     expect(pertama.punyaAkun, isFalse);
     expect(pertama.sudahMasuk, isFalse);
 
-    await pertama.buatAkun(' Pemilik ', 'panen2026');
+    expect(await pertama.buatAkun(' Pemilik ', 'panen2026'), isNull);
     expect(pertama.sudahMasuk, isTrue);
     await pertama.selesaiMenyimpan;
 
@@ -94,20 +95,20 @@ void main() {
     expect(kedua.sudahMasuk, isTrue);
 
     kedua.keluar();
-    expect(await kedua.masuk('pemilik', 'salah123'), isFalse);
-    expect(await kedua.masuk('orang lain', 'panen2026'), isFalse);
+    expect(await kedua.masuk('pemilik', 'salah123'), 'Nama pengguna atau kata sandi salah');
+    expect(await kedua.masuk('orang lain', 'panen2026'), isNotNull);
     expect(kedua.sudahMasuk, isFalse);
-    expect(await kedua.masuk('PEMILIK', 'panen2026'), isTrue);
+    expect(await kedua.masuk('PEMILIK', 'panen2026'), isNull);
 
-    expect(await kedua.ubahSandi('salah123', 'baru2026x'), isFalse);
-    expect(await kedua.ubahSandi('panen2026', 'baru2026x'), isTrue);
+    expect(await kedua.ubahSandi('salah123', 'baru2026x'), 'Kata sandi lama salah');
+    expect(await kedua.ubahSandi('panen2026', 'baru2026x'), isNull);
     kedua.keluar();
     await kedua.selesaiMenyimpan;
 
     final ketiga = await buka();
     expect(ketiga.sudahMasuk, isFalse);
-    expect(await ketiga.masuk('pemilik', 'panen2026'), isFalse);
-    expect(await ketiga.masuk('pemilik', 'baru2026x'), isTrue);
+    expect(await ketiga.masuk('pemilik', 'panen2026'), isNotNull);
+    expect(await ketiga.masuk('pemilik', 'baru2026x'), isNull);
   });
 
   testWidgets('Belum masuk: semua layar diarahkan ke Masuk untuk membuat akun', (tester) async {
@@ -172,5 +173,86 @@ void main() {
       expect(tester.takeException(), isNull, reason: lokasi);
     }
     expect(find.text('Belum pernah'), findsOneWidget);
+  });
+
+  testWidgets('Lengkapi Penjualan: berat terjual terisi berat panen, tinggal isi harga', (tester) async {
+    await siapkanLayarFigma(tester);
+    final store = (await tester.runAsync(buka))!;
+    await tester.runAsync(() => store.buatAkun('pemilik', 'panen2026'));
+    store.ubahDraft((d) {
+      d.komoditas = 'Bayam';
+      d.beratKg = 73;
+    });
+    final id = store.simpanPanen();
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: store,
+        child: MaterialApp.router(routerConfig: buatRouter(awal: Rute.lengkapiPenjualan(id))),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('73'), findsOneWidget); // isian berat; teks lain memakai satuan "kg"
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Lengkapi Penjualan: tanggal terjual terisi tanggal panen', (tester) async {
+    await siapkanLayarFigma(tester);
+    final store = (await tester.runAsync(buka))!;
+    await tester.runAsync(() => store.buatAkun('pemilik', 'panen2026'));
+    final panen = store.hariIni.subtract(const Duration(days: 3));
+    store.ubahDraft((d) {
+      d.komoditas = 'Selada';
+      d.beratKg = 100;
+      d.tanggal = panen;
+    });
+    final id = store.simpanPanen();
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: store,
+        child: MaterialApp.router(routerConfig: buatRouter(awal: Rute.lengkapiPenjualan(id))),
+      ),
+    );
+    await tester.pump();
+    expect(find.text(Format.hariTanggal(panen)), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Lengkapi Harga di Beranda: satu catatan langsung ke isian, lebih dari satu pilih dulu di Riwayat', (
+    tester,
+  ) async {
+    await siapkanLayarFigma(tester);
+    final store = (await tester.runAsync(buka))!;
+    await tester.runAsync(() => store.buatAkun('pemilik', 'panen2026'));
+    void panen(String sayur) {
+      store.ubahDraft((d) {
+        d.komoditas = sayur;
+        d.beratKg = 50;
+      });
+      store.simpanPanen();
+    }
+
+    Future<void> bukaBeranda() async {
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: store,
+          child: MaterialApp.router(routerConfig: buatRouter(awal: Rute.beranda)),
+        ),
+      );
+      await tester.pump();
+      await tester.tap(find.text('Lengkapi Harga'));
+      await tester.pumpAndSettle();
+    }
+
+    panen('Selada');
+    await bukaBeranda();
+    expect(find.text('Lengkapi Penjualan'), findsOneWidget);
+
+    panen('Bayam');
+    await bukaBeranda();
+    expect(find.text('Lengkapi Penjualan'), findsNothing);
+    expect(find.text('Belum dijual (2)'), findsOneWidget);
+    expect(find.text('Selada'), findsWidgets);
+    expect(find.text('Bayam'), findsWidgets);
+    await tester.pumpWidget(const SizedBox());
   });
 }

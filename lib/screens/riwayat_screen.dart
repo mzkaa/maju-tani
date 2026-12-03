@@ -18,14 +18,17 @@ enum _Saring { semua, belumDijual, belumLunas, lunas }
 
 /// M03 Riwayat.
 class RiwayatScreen extends StatefulWidget {
-  const RiwayatScreen({super.key});
+  const RiwayatScreen({super.key, this.belumDijualDulu = false});
+
+  /// Saringan "Belum dijual" terpilih saat layar dibuka.
+  final bool belumDijualDulu;
 
   @override
   State<RiwayatScreen> createState() => _RiwayatScreenState();
 }
 
 class _RiwayatScreenState extends State<RiwayatScreen> {
-  var _saring = _Saring.semua;
+  late var _saring = widget.belumDijualDulu ? _Saring.belumDijual : _Saring.semua;
 
   bool _cocok(Transaksi t, _Saring s) => switch (s) {
     _Saring.semua => true,

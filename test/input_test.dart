@@ -92,9 +92,7 @@ void main() {
   testWidgets('Seluruh layar menerima ukuran, padding, dan keyboard yang sudah diperkecil', (tester) async {
     await siapkanLayarFigma(tester);
     tester.view.viewInsets = const FakeViewPadding(bottom: 264);
-    await tester.pumpWidget(
-      ChangeNotifierProvider(create: (_) => AppStore(), child: const MajuTaniApp()),
-    );
+    await tester.pumpWidget(ChangeNotifierProvider(create: (_) => AppStore(), child: const MajuTaniApp()));
     await tester.pump();
     final konteks = tester.element(find.byType(Scaffold).first);
     expect(MediaQuery.sizeOf(konteks).width, closeTo(390 / UkuranTampilan.sedang.skala, 0.01));

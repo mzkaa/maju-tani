@@ -31,6 +31,11 @@ const _posisiFigma = <String, Offset>{
   'Mei': Offset(35, 1132.5),
 };
 
+/// Kartu Prakiraan hijau (di atas grafik harga) tidak ada di Figma; ia mendorong grafik ke bawah
+/// sebesar 232 px (tinggi kartu + jarak).
+const _teksGrafik = {'Harga Sawi per kg', 'Rp 5.000', '+4%', 'Mei'};
+const _geserGrafik = Offset(0, 232);
+
 void main() {
   // Membandingkan tata letak M02 dengan koordinat Figma (toleransi 1 px).
   testWidgets('M02 Beranda sesuai posisi Figma', (tester) async {
@@ -43,6 +48,9 @@ void main() {
       ),
     );
 
-    cocokkanPosisi(tester, _posisiFigma);
+    cocokkanPosisi(tester, {
+      for (final e in _posisiFigma.entries) e.key: _teksGrafik.contains(e.key) ? e.value + _geserGrafik : e.value,
+    });
+    expect(find.text('Perkiraan harga Sawi'), findsOneWidget);
   });
 }

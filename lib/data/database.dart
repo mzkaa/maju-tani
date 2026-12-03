@@ -9,6 +9,9 @@ import '../models/transaksi.dart';
 /// Satu-satunya akun pemilik di HP ini.
 typedef AkunTersimpan = ({String namaPengguna, String garam, String hashSandi});
 
+/// Waktu terakhir diubah tiap catatan (kunci: id transaksi / nama komoditas), untuk sinkronisasi server.
+typedef WaktuDiubah = ({Map<String, DateTime> transaksi, Map<String, DateTime> komoditas});
+
 /// Isi database saat aplikasi dibuka.
 typedef DataTersimpan = ({
   List<Transaksi> transaksi,
@@ -35,14 +38,16 @@ class Penyimpanan {
     final db = await f.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 2,
+        version: 3,
         onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
         onCreate: (db, versi) async {
           await _buatTabel(db);
           await _buatTabelAkun(db);
+          await _tambahKolomDiubah(db);
         },
         onUpgrade: (db, lama, baru) async {
           if (lama < 2) await _buatTabelAkun(db);
+          if (lama < 3) await _tambahKolomDiubah(db);
         },
       ),
     );
@@ -57,6 +62,13 @@ class Penyimpanan {
       garam TEXT NOT NULL,
       hash_sandi TEXT NOT NULL
     )''');
+
+  /// Versi 3: waktu terakhir diubah (milidetik) untuk sinkronisasi server. 0 = belum pernah
+  /// diubah di HP ini (mis. komoditas bawaan), sehingga versi server yang dipakai.
+  static Future<void> _tambahKolomDiubah(Database db) async {
+    await db.execute('ALTER TABLE transaksi ADD COLUMN diubah INTEGER NOT NULL DEFAULT 0');
+    await db.execute('ALTER TABLE komoditas ADD COLUMN diubah INTEGER NOT NULL DEFAULT 0');
+  }
 
   static Future<void> _buatTabel(Database db) async {
     final b = db.batch()
@@ -89,7 +101,7 @@ class Penyimpanan {
       ..execute('CREATE TABLE pengaturan (kunci TEXT PRIMARY KEY, nilai TEXT NOT NULL)')
       ..execute('CREATE TABLE notif_dibaca (id TEXT PRIMARY KEY)');
     for (final nama in _komoditasAwal) {
-      b.insert('komoditas', _barisKomoditas(Komoditas(nama: nama)));
+      b.insert('komoditas', {'nama': nama, 'aktif': 1, 'satuan': const Komoditas(nama: '').satuan});
     }
     await b.commit(noResult: true);
   }
@@ -127,9 +139,7 @@ class Penyimpanan {
             hargaAcuan: r['harga_acuan'] as int?,
           ),
       ],
-      pengaturan: {
-        for (final r in await _db.query('pengaturan')) r['kunci']! as String: r['nilai']! as String,
-      },
+      pengaturan: {for (final r in await _db.query('pengaturan')) r['kunci']! as String: r['nilai']! as String},
       notifDibaca: {for (final r in await _db.query('notif_dibaca')) r['id']! as String},
       akun: [
         for (final r in await _db.query('akun'))
@@ -142,8 +152,9 @@ class Penyimpanan {
     );
   }
 
-  /// Menyimpan satu catatan beserta seluruh pembayarannya.
-  Future<void> simpanTransaksi(Transaksi t) => _db.transaction((tx) async {
+  /// Menyimpan satu catatan beserta seluruh pembayarannya. [diubah] diisi saat menyimpan data
+  /// dari server; bila kosong dipakai waktu sekarang.
+  Future<void> simpanTransaksi(Transaksi t, {DateTime? diubah}) => _db.transaction((tx) async {
     await tx.insert('transaksi', {
       'id': t.id,
       'nomor': t.nomor,
@@ -154,6 +165,7 @@ class Penyimpanan {
       'berat_terjual_kg': t.beratTerjualKg,
       'harga_per_kg': t.hargaPerKg,
       'pembeli': t.pembeli,
+      'diubah': (diubah ?? DateTime.now()).millisecondsSinceEpoch,
     }, conflictAlgorithm: ConflictAlgorithm.replace);
     await tx.delete('pembayaran', where: 'transaksi_id = ?', whereArgs: [t.id]);
     for (final b in t.pembayaran) {
@@ -165,15 +177,37 @@ class Penyimpanan {
     }
   });
 
-  Future<void> tambahKomoditas(Komoditas k) => _db.insert('komoditas', _barisKomoditas(k));
+  Future<void> tambahKomoditas(Komoditas k) => _db.insert('komoditas', _barisKomoditas(k, DateTime.now()));
+
+  /// Menyimpan komoditas dari server: diperbarui di tempat (urutan tetap), atau ditambahkan di akhir.
+  Future<void> simpanKomoditas(Komoditas k, {required DateTime diubah}) async {
+    final baris = _barisKomoditas(k, diubah);
+    if (await _db.update('komoditas', baris, where: 'nama = ?', whereArgs: [k.nama]) == 0) {
+      await _db.insert('komoditas', baris);
+    }
+  }
 
   /// Mengubah komoditas; bila namanya berubah, catatan panennya ikut diganti.
   Future<void> ubahKomoditas(String namaLama, Komoditas k) => _db.transaction((tx) async {
-    await tx.update('komoditas', _barisKomoditas(k), where: 'nama = ?', whereArgs: [namaLama]);
+    final sekarang = DateTime.now();
+    await tx.update('komoditas', _barisKomoditas(k, sekarang), where: 'nama = ?', whereArgs: [namaLama]);
     if (k.nama != namaLama) {
-      await tx.update('transaksi', {'komoditas': k.nama}, where: 'komoditas = ?', whereArgs: [namaLama]);
+      await tx.update(
+        'transaksi',
+        {'komoditas': k.nama, 'diubah': sekarang.millisecondsSinceEpoch},
+        where: 'komoditas = ?',
+        whereArgs: [namaLama],
+      );
     }
   });
+
+  Future<WaktuDiubah> waktuDiubah() async {
+    Future<Map<String, DateTime>> baca(String tabel, String kunci) async => {
+      for (final r in await _db.query(tabel, columns: [kunci, 'diubah']))
+        r[kunci]! as String: DateTime.fromMillisecondsSinceEpoch(r['diubah']! as int),
+    };
+    return (transaksi: await baca('transaksi', 'id'), komoditas: await baca('komoditas', 'nama'));
+  }
 
   Future<void> simpanPengaturan(String kunci, String nilai) =>
       _db.insert('pengaturan', {'kunci': kunci, 'nilai': nilai}, conflictAlgorithm: ConflictAlgorithm.replace);
@@ -195,11 +229,12 @@ class Penyimpanan {
 
   Future<void> tutup() => _db.close();
 
-  static Map<String, Object?> _barisKomoditas(Komoditas k) => {
+  static Map<String, Object?> _barisKomoditas(Komoditas k, DateTime diubah) => {
     'nama': k.nama,
     'aktif': k.aktif ? 1 : 0,
     'satuan': k.satuan,
     'harga_acuan': k.hargaAcuan,
+    'diubah': diubah.millisecondsSinceEpoch,
   };
 
   static DateTime? _tanggal(Object? ms) => ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms as int);

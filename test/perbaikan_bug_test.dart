@@ -91,7 +91,10 @@ void main() {
         final store = AppStore()..tambahKomoditas(Komoditas(nama: nama));
         final router = buatRouter(awal: Rute.komoditas);
         await tester.pumpWidget(
-          ChangeNotifierProvider.value(value: store, child: MaterialApp.router(routerConfig: router)),
+          ChangeNotifierProvider.value(
+            value: store,
+            child: MaterialApp.router(routerConfig: router),
+          ),
         );
         await tester.pumpAndSettle();
         router.push(Rute.ubahKomoditas(nama));

@@ -102,18 +102,12 @@ class LaporanScreen extends StatelessWidget {
                   Row(
                     children: [
                       Expanded(
-                        child: TombolGaris(
-                          label: 'Rekap per Sayur',
-                          onTap: () => context.push(Rute.rekapSayur),
-                        ),
+                        child: TombolGaris(label: 'Rekap per Sayur', onTap: () => context.push(Rute.rekapSayur)),
                       ),
                       const SizedBox(width: 10),
                       // Di prototype tombol ini belum punya tujuan; diarahkan ke Cetak & Unduh.
                       Expanded(
-                        child: TombolGaris(
-                          label: 'Unduh Excel',
-                          onTap: () => context.push(Rute.cetakLaporan),
-                        ),
+                        child: TombolGaris(label: 'Unduh Excel', onTap: () => context.push(Rute.cetakLaporan)),
                       ),
                     ],
                   ),

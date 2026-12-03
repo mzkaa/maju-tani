@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -8,6 +10,7 @@ import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 
 import 'data/app_store.dart';
 import 'data/database.dart';
+import 'data/server.dart';
 import 'router.dart';
 import 'theme/app_theme.dart';
 import 'widgets/app_icon.dart';
@@ -25,12 +28,16 @@ Future<void> main() async {
 
   // Provider: satu AppStore untuk seluruh aplikasi.
   runApp(ChangeNotifierProvider(create: (_) => store, child: const MajuTaniApp()));
+
+  // Samakan data dengan server di belakang layar (bila tersambung dan sudah masuk).
+  unawaited(store.sinkronkan());
 }
 
 Future<AppStore> _bukaData() async {
   // Web: tanpa web worker (shared worker tidak tersedia di semua browser/panel pratinjau).
   final db = await Penyimpanan.buka(factory: kIsWeb ? databaseFactoryFfiWebNoWebWorker : null);
-  return AppStore.dariDatabase(db, await db.muat());
+  // Server Supabase dari `.env` (flutter run --dart-define-from-file=.env); tanpa itu, hanya lokal.
+  return AppStore.dariDatabase(db, await db.muat(), server: await Server.hubungkan());
 }
 
 class MajuTaniApp extends StatelessWidget {

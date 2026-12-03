@@ -17,6 +17,7 @@ import 'screens/laporan_screen.dart';
 import 'screens/masuk_screen.dart';
 import 'screens/notifikasi_cari_screens.dart';
 import 'screens/penjualan_pembayaran_screens.dart';
+import 'screens/prakiraan_screen.dart';
 import 'screens/riwayat_screen.dart';
 import 'screens/splash_screen.dart';
 import 'screens/ubah_transaksi_screen.dart';
@@ -36,6 +37,9 @@ abstract final class Rute {
   static const masuk = '/masuk'; // M01
   static const beranda = '/beranda'; // M02
   static const riwayat = '/riwayat'; // M03
+
+  /// Riwayat dengan saringan "Belum dijual" sudah terpilih (pilih catatan mana yang mau dilengkapi harganya).
+  static const riwayatBelumDijual = '/riwayat?saring=belum-dijual';
   static String detail(String id) => '/transaksi/$id'; // M04
   static const catatPanen = '/catat-panen'; // M05
   static const catatPanenBerat = '/catat-panen/berat'; // M06
@@ -52,6 +56,10 @@ abstract final class Rute {
   static const cari = '/cari'; // M17
   static String ubahTransaksi(String id) => '/transaksi/$id/ubah'; // M18
   static const riwayatHarga = '/harga'; // M19
+  static const prakiraan = '/prakiraan'; // M31
+
+  /// Halaman Prakiraan dengan tab sayur tertentu terpilih.
+  static String prakiraanSayur(String sayur) => '/prakiraan?sayur=${Uri.encodeQueryComponent(sayur)}';
   static const rekapSayur = '/laporan/rekap'; // M20
   // Nama di-encode agar "/", "#", "?" di nama sayur tidak merusak alamat.
   static String ubahKomoditas(String nama) => '/komoditas/ubah/${Uri.encodeComponent(nama)}'; // M21
@@ -159,7 +167,7 @@ GoRouter buatRouter({String awal = Rute.splash}) => GoRouter(
     _layar(Rute.splash, (_) => const SplashScreen(), pudar: _durasiTab),
     _layar(Rute.masuk, (_) => const MasukScreen(), pudar: _durasiSplash),
     _tab(Rute.beranda, (_) => const BerandaScreen()),
-    _tab(Rute.riwayat, (_) => const RiwayatScreen()),
+    _tab(Rute.riwayat, (s) => RiwayatScreen(belumDijualDulu: s.uri.queryParameters['saring'] == 'belum-dijual')),
     _layar('/transaksi/:id', (s) => DetailTransaksiScreen(id: s.pathParameters['id']!)),
     _lingkaran(Rute.catatPanen, (_) => const PilihSayurScreen()),
     _layar(Rute.catatPanenBerat, (_) => const BeratTanggalScreen()),
@@ -176,6 +184,7 @@ GoRouter buatRouter({String awal = Rute.splash}) => GoRouter(
     _layar(Rute.cari, (_) => const CariScreen()),
     _layar('/transaksi/:id/ubah', (s) => UbahTransaksiScreen(id: s.pathParameters['id']!)),
     _layar(Rute.riwayatHarga, (_) => const RiwayatHargaScreen()),
+    _layar(Rute.prakiraan, (s) => PrakiraanScreen(sayurAwal: s.uri.queryParameters['sayur'])),
     _layar(Rute.rekapSayur, (_) => const RekapSayurScreen()),
     _layar('/komoditas/ubah/:nama', (s) => FormKomoditasScreen(namaLama: s.pathParameters['nama'])),
     _layar(Rute.lupaSandi, (_) => const LupaSandiScreen()),

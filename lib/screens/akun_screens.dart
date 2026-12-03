@@ -361,13 +361,13 @@ class _UbahSandiScreenState extends State<UbahSandiScreen> {
 
   Future<void> _simpan() async {
     setState(() => _sibuk = true);
-    final berhasil = await _store.ubahSandi(_lama.text, _baru.text);
+    final galat = await _store.ubahSandi(_lama.text, _baru.text);
     if (!mounted) return;
     setState(() {
       _sibuk = false;
-      _galatLama = berhasil ? null : 'Kata sandi lama salah';
+      _galatLama = galat;
     });
-    if (!berhasil) return;
+    if (galat != null) return;
     await tampilkanBerhasil(context, 'Kata sandi diganti');
     if (mounted) context.kembali();
   }

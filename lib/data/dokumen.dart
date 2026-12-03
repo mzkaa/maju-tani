@@ -136,7 +136,12 @@ abstract final class Dokumen {
     } else {
       isi = laporanExcel(store, tabel);
     }
-    return FileDokumen(isi: isi, nama: _namaFile(jenis, akhir, pdf: pdf), judul: jenis.judul, halaman: halaman);
+    return FileDokumen(
+      isi: isi,
+      nama: _namaFile(jenis, akhir, pdf: pdf),
+      judul: jenis.judul,
+      halaman: halaman,
+    );
   }
 
   static Future<Uint8List> laporanPdf(AppStore store, JenisDokumen jenis) async =>
@@ -216,8 +221,14 @@ abstract final class Dokumen {
     final barisRingkasan = lembar.maxRows + 1;
     for (final (i, (label, nilai)) in tabel.ringkasan.indexed) {
       lembar
-        ..updateCell(xl.CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: barisRingkasan + i), xl.TextCellValue(label))
-        ..updateCell(xl.CellIndex.indexByColumnRow(columnIndex: 1, rowIndex: barisRingkasan + i), xl.IntCellValue(nilai));
+        ..updateCell(
+          xl.CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: barisRingkasan + i),
+          xl.TextCellValue(label),
+        )
+        ..updateCell(
+          xl.CellIndex.indexByColumnRow(columnIndex: 1, rowIndex: barisRingkasan + i),
+          xl.IntCellValue(nilai),
+        );
     }
     return Uint8List.fromList(buku.encode()!);
   }
@@ -236,9 +247,8 @@ abstract final class Dokumen {
 
   static String nomorNota(Transaksi t) => 'NP-${DateFormat('y-MMdd').format(t.pembayaran.last.tanggal)}';
 
-  static String statusNota(Transaksi t) => t.status == StatusTransaksi.lunas
-      ? 'Status: Lunas'
-      : 'Status: Dicicil · cicilan ke-${t.pembayaran.length}';
+  static String statusNota(Transaksi t) =>
+      t.status == StatusTransaksi.lunas ? 'Status: Lunas' : 'Status: Dicicil · cicilan ke-${t.pembayaran.length}';
 
   static Future<Uint8List> notaPdf(Transaksi t, String namaPemilik) async {
     final dok = pw.Document(theme: await _tema());
@@ -259,7 +269,11 @@ abstract final class Dokumen {
             pw.Divider(color: PdfColors.grey400),
             _barisNilai('Sisa tagihan', Format.rupiahRapat(t.sisaTagihan), tebal: true),
             pw.SizedBox(height: 12),
-            pw.Text(statusNota(t), textAlign: pw.TextAlign.center, style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+            pw.Text(
+              statusNota(t),
+              textAlign: pw.TextAlign.center,
+              style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+            ),
           ],
         ),
       ),
@@ -279,11 +293,16 @@ abstract final class Dokumen {
   static pw.Widget _kepala(String judul, String pemilik) => pw.Container(
     margin: const pw.EdgeInsets.only(bottom: 12),
     padding: const pw.EdgeInsets.only(bottom: 8),
-    decoration: const pw.BoxDecoration(border: pw.Border(bottom: pw.BorderSide(color: PdfColors.grey300))),
+    decoration: const pw.BoxDecoration(
+      border: pw.Border(bottom: pw.BorderSide(color: PdfColors.grey300)),
+    ),
     child: pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.start,
       children: [
-        pw.Text('MITRA MAJU TANI', style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold, color: _hijau)),
+        pw.Text(
+          'MITRA MAJU TANI',
+          style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold, color: _hijau),
+        ),
         pw.Text(judul, style: const pw.TextStyle(color: PdfColors.grey700)),
         pw.Text('Pemilik: $pemilik', style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey600)),
       ],

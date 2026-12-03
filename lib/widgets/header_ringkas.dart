@@ -89,10 +89,6 @@ class TombolKembali extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return TombolBulatHeader(
-      ikon: Ikon.chevronLeft,
-      label: 'Kembali',
-      onTap: context.kembali,
-    );
+    return TombolBulatHeader(ikon: Ikon.chevronLeft, label: 'Kembali', onTap: context.kembali);
   }
 }

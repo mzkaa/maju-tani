@@ -7,10 +7,12 @@ import '../theme/app_colors.dart';
 
 /// Grafik garis halus dengan area gradien dan titik di nilai terakhir.
 /// Tinggi 140 seperti "Grafik" di kartu harga Figma.
+/// [prakiraan] (opsional) = satu titik sesudah nilai terakhir, digambar putus-putus dengan titik kosong.
 class GrafikGaris extends StatelessWidget {
-  const GrafikGaris({super.key, required this.nilai});
+  const GrafikGaris({super.key, required this.nilai, this.prakiraan});
 
   final List<int> nilai;
+  final int? prakiraan;
 
   static const tinggi = 140.0;
 
@@ -19,15 +21,16 @@ class GrafikGaris extends StatelessWidget {
     return SizedBox(
       height: tinggi,
       width: double.infinity,
-      child: CustomPaint(painter: _GrafikPainter(nilai)),
+      child: CustomPaint(painter: _GrafikPainter(nilai, prakiraan)),
     );
   }
 }
 
 class _GrafikPainter extends CustomPainter {
-  const _GrafikPainter(this.nilai);
+  const _GrafikPainter(this.nilai, this.prakiraan);
 
   final List<int> nilai;
+  final int? prakiraan;
 
   // Posisi dari Figma (lebar grafik 320): garis bantu y 12/70/128,
   // titik data dari x 8 sampai lebar − 18.
@@ -40,13 +43,15 @@ class _GrafikPainter extends CustomPainter {
     if (nilai.length < 2) return;
 
     // Skala: bawah dibulatkan ke ribuan, atas = nilai tertinggi + 3%.
-    final minNilai = (nilai.reduce(math.min) ~/ 1000) * 1000;
-    final maxNilai = nilai.reduce(math.max) * 1.03;
-    final langkah = (size.width - 26) / (nilai.length - 1);
-    final titik = [
-      for (var i = 0; i < nilai.length; i++)
-        Offset(8 + i * langkah, _yBawah - (nilai[i] - minNilai) / (maxNilai - minNilai) * (_yBawah - _yAtas)),
+    final semua = [...nilai, ?prakiraan];
+    final minNilai = (semua.reduce(math.min) ~/ 1000) * 1000;
+    final maxNilai = semua.reduce(math.max) * 1.03;
+    final langkah = (size.width - 26) / (semua.length - 1);
+    final dataTitik = [
+      for (var i = 0; i < semua.length; i++)
+        Offset(8 + i * langkah, _yBawah - (semua[i] - minNilai) / (maxNilai - minNilai) * (_yBawah - _yAtas)),
     ];
+    final titik = dataTitik.sublist(0, nilai.length);
 
     final garis = _kurvaHalus(titik);
 
@@ -84,6 +89,31 @@ class _GrafikPainter extends CustomPainter {
     canvas.drawCircle(akhir, 13, Paint()..color = const Color(0x33327C53));
     canvas.drawCircle(akhir, 6.5, Paint()..color = const Color(0xFFFFFFFF));
     canvas.drawCircle(akhir, 3.5, Paint()..color = AppColors.hijauTua);
+
+    if (prakiraan != null) _gambarPrakiraan(canvas, akhir, dataTitik.last);
+  }
+
+  /// Garis putus-putus dari nilai terakhir ke titik prakiraan, berujung lingkaran kosong.
+  void _gambarPrakiraan(Canvas canvas, Offset dari, Offset ke) {
+    final garis = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3
+      ..strokeCap = StrokeCap.round
+      ..color = AppColors.hijauTua;
+    final panjang = (ke - dari).distance;
+    final arah = (ke - dari) / panjang;
+    for (var d = 8.0; d + 5 < panjang - 8; d += 11) {
+      canvas.drawLine(dari + arah * d, dari + arah * (d + 5), garis);
+    }
+    canvas.drawCircle(ke, 6.5, Paint()..color = const Color(0xFFFFFFFF));
+    canvas.drawCircle(
+      ke,
+      5,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.5
+        ..color = AppColors.hijauTua,
+    );
   }
 
   /// Kurva Catmull-Rom (tegangan 1/6), sama dengan bentuk vektor di Figma.
@@ -117,5 +147,5 @@ class _GrafikPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_GrafikPainter old) => old.nilai != nilai;
+  bool shouldRepaint(_GrafikPainter old) => old.nilai != nilai || old.prakiraan != prakiraan;
 }

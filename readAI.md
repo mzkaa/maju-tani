@@ -1,0 +1,450 @@
+# readAI — Konteks Lengkap Proyek Mitra Maju Tani untuk AI
+
+> File ini untuk dilampirkan ke Claude Chat (atau AI lain) agar pembahasan selaras dengan kondisi proyek terbaru:
+> isi aplikasi, cara kerjanya, lingkungan kerja, masalah yang pernah muncul, dan status terakhir.
+> Panduan pemasangan untuk manusia ada di `README.md`.
+>
+> **Terakhir diperbarui:** 3 Desember 2026
+>
+> Untuk AI yang membaca: semua isi di sini sudah dicek dengan kode. Yang belum ada di kode ditulis di
+> bagian "Belum tersedia" atau "Keterbatasan", jangan dianggap sebagai fitur.
+
+---
+
+## Daftar isi
+
+1. Identitas proyek
+2. Teknologi
+3. Lingkungan kerja (folder, GitHub, perangkat)
+4. Struktur kode
+5. Daftar layar dan rute
+6. Fitur per layar
+7. Data dan aturan bisnis
+8. Prakiraan harga (inti "prediksi tren")
+9. Notifikasi, pengaturan, dan dokumen
+10. Menjalankan aplikasi
+11. Kualitas kode dan test
+12. Masalah yang pernah muncul dan solusinya
+13. Keterbatasan dan hal yang perlu diperhatikan
+14. Belum tersedia
+15. Dokumen capstone
+16. Riwayat perubahan
+
+---
+
+## 1. Identitas proyek
+
+| | |
+|---|---|
+| Nama aplikasi | **Mitra Maju Tani**: pencatatan panen, penjualan, dan pembayaran |
+| Judul capstone | Analisis dan Perancangan Sistem Prediksi Tren Penjualan Hasil Panen pada Maju Tani Kertawangi |
+| Tim | **3 maung**: Muhammad Azka Azkiyaa, Muhammad Zakiyy Mujahid, Dendi Prawira |
+| Program studi | Sistem Informasi, Telkom University |
+| Mitra | Maju Tani Kertawangi (UMKM sayur) |
+| Prototype Figma | https://www.figma.com/design/WBj9wTdofxAQDWAsWHaQ8J |
+| Repository | https://github.com/mzkaa/maju-tani (branch `main`) |
+
+**Masalah yang diselesaikan:** pemilik usaha menjual sayur lewat pengepul. Harga jual baru diketahui setelah
+pengepul menjual ke pasar, dan pembayaran sering dicicil. Aplikasi mencatat alur
+**panen → penjualan → pembayaran**, merekap penjualan per periode dan per sayur, lalu mengolah riwayat harga
+menjadi **prakiraan harga bulan depan**.
+
+**Pengguna:** satu pemilik usaha per perangkat. Antarmuka berbahasa Indonesia, huruf besar, alur langkah demi langkah.
+
+## 2. Teknologi
+
+- **Flutter** 3.47.5 (Dart ^3.13). Satu kode untuk web, iOS, dan Android.
+- State: **Provider** dengan satu `AppStore` (`ChangeNotifier`) untuk seluruh aplikasi.
+- Navigasi: **go_router** dengan penjaga login (`_penjaga` di `lib/router.dart`).
+- Database: **SQLite lokal** (`sqflite`; di web `sqflite_common_ffi_web` dengan `web/sqlite3.wasm` dan `web/sqflite_sw.js`)
+  sebagai penyimpanan utama, ditambah **server Supabase** (`supabase_flutter`) untuk akun pemilik dan salinan data
+  (lihat bagian 7a). Tanpa `.env` saat build, aplikasi berjalan lokal saja seperti sebelumnya.
+- Dokumen: `pdf` + `printing` (PDF), `excel` (Excel `.xlsx`), `share_plus` (lembar bagikan).
+- Kata sandi: PBKDF2-HMAC-SHA256, 100.000 putaran, garam acak 16 byte per akun (`lib/data/kata_sandi.dart`).
+- Lain-lain: `intl` (format tanggal/rupiah `id_ID`), `flutter_svg` (ikon), `crypto`, `path`.
+- Font: Plus Jakarta Sans (400–800). Gaya visual: hijau tua, latar gradasi, kartu kaca ("liquid glass").
+- Bundle id iOS: `com.majutani.majuTani`.
+
+## 3. Lingkungan kerja
+
+- **Folder proyek yang dipakai:** `~/Developer/maju-tani` (Mac milik Azka).
+- Pernah ada salinan clone kedua di `~/Developer/Untitled` (30 Nov 2026) yang membuat file baru tidak terlihat
+  di VS Code. Salinan itu isinya sama dengan GitHub dan disarankan dihapus; **pakai hanya `~/Developer/maju-tani`**.
+- Flutter SDK: `~/Developer/flutter` (perlu `export PATH="$HOME/Developer/flutter/bin:$PATH"` di terminal).
+- Editor: VS Code (ekstensi Dart/Flutter perlu diarahkan ke `~/Developer/flutter` lewat "Locate SDK").
+- Git: GitHub Desktop dan terminal. Commit tidak memakai baris atribusi AI.
+- Browser terpasang: **Brave** (Google Chrome tidak terpasang).
+- Simulator iOS: iPhone 18 Pro (iOS 27).
+- **Android SDK** (30 Nov 2026, tanpa Android Studio/emulator): Homebrew `android-commandlinetools` di
+  `/opt/homebrew/share/android-commandlinetools` (±3,3 GB) berisi platform-tools, `platforms;android-36`, `build-tools;36.0.0`,
+  `ndk;28.2.13676358`; lisensi sudah disetujui. `flutter config --android-sdk` ke folder itu dan `--jdk-dir` ke JDK 17.
+  `flutter doctor`: Android toolchain ✓. Hapus: `brew uninstall --cask android-commandlinetools` lalu `rm -rf ~/.gradle ~/.android`.
+- File yang belum di-commit per 30 Nov 2026: `readAI.md`, `CLAUDE.md`, `screenshots/`, `.env.example`, perubahan `.gitignore`.
+- **`.env`**: berisi `SUPABASE_URL` dan `SUPABASE_ANON_KEY` (kunci publishable `sb_publishable_…`) proyek Supabase tim
+  `mitra-maju-tani` (milik akun Dendi, project ref `htjxfosgvjkcejrtnojj`). Diabaikan git; templatnya `.env.example`.
+  Dibaca saat build lewat `--dart-define-from-file=.env` (bukan paket dotenv). Jangan menaruh secret key di sini.
+- Router WiFi rumah pernah menyimpan jawaban DNS lama (NXDOMAIN) untuk alamat Supabase setelah proyek di-Restore;
+  DNS publik sudah benar. Bila "Could not resolve host", matikan-nyalakan WiFi.
+
+## 4. Struktur kode
+
+| Lokasi | Isi |
+|---|---|
+| `lib/main.dart` | Buka database, jalankan aplikasi, terapkan ukuran huruf/tampilan dari Pengaturan |
+| `lib/router.dart` | Semua rute (kode M00–M30 = nama frame Figma), transisi, penjaga login |
+| `lib/data/app_store.dart` | Sumber data: akun, ringkasan Beranda/Laporan, penjualan/pembayaran, notifikasi, pengaturan, komoditas, draft panen |
+| `lib/data/database.dart` | Skema SQLite (versi 3) dan baca/tulis |
+| `lib/data/server.dart` | Server Supabase: masuk/daftar/ubah sandi/keluar, unduh & unggah data, ganti nama komoditas |
+| `supabase/schema.sql` | SQL tabel `komoditas` & `transaksi` + RLS + grant di Supabase (sudah dijalankan 30 Nov 2026) |
+| `lib/widgets/kartu_prakiraan.dart` | `KartuPrakiraanUtama` (kartu hijau besar, Beranda & M31) dan `KartuPrakiraan` (rincian metode/keandalan, M19 & M31) |
+| `lib/data/prakiraan.dart` | Prakiraan bulanan (3 metode + uji mundur MAPE), dipakai untuk harga dan berat panen |
+| `lib/data/dokumen.dart` | Laporan PDF/Excel dan nota pembayaran |
+| `lib/data/kata_sandi.dart` | Hash dan pemeriksaan kata sandi |
+| `lib/data/format.dart` | Format rupiah dan tanggal |
+| `lib/data/sample_data.dart` | Data contoh untuk test & pratinjau (tanggal tetap 5 Nov 2026) |
+| `lib/models/` | `Transaksi`, `Pembayaran`, `Komoditas`, `Notifikasi`, `DraftPanen`, `HargaBulanan`, `VolumeBulanan`, `Ringkasan`, `RingkasanSayur` |
+| `lib/screens/` | Layar-layar aplikasi (lihat bagian 5) |
+| `lib/widgets/` | Komponen: kotak/isian kaca, header, nav bawah, grafik garis, cincin persen, kartu harga/transaksi, badge status, dll. |
+| `lib/theme/` | Warna, gradasi, bayangan, tipografi, ukuran tata letak |
+| `test/` | 16 file test unit & widget (layout dibandingkan dengan posisi di Figma; `sinkron_test.dart` memakai server tiruan) |
+| `test_pratinjau/` | Render satu layar ke PNG untuk dibandingkan dengan Figma |
+| `screenshots/` | 16 screenshot iOS Simulator untuk dokumen capstone |
+| `CLAUDE.md` | Aturan untuk Claude Code: selalu perbarui `readAI.md` saat proyek berubah |
+
+## 5. Daftar layar dan rute
+
+| Kode | Rute | Layar | Kelas |
+|---|---|---|---|
+| M00 | `/splash` | Splash (1,8 detik, lalu ke Masuk) | `SplashScreen` |
+| M01 | `/masuk` | Masuk / Buat Akun | `MasukScreen` |
+| M02 | `/beranda` | Beranda (tab) | `BerandaScreen` |
+| M03 | `/riwayat` | Riwayat (tab) | `RiwayatScreen` |
+| M04 | `/transaksi/:id` | Detail Transaksi | `DetailTransaksiScreen` |
+| M05 | `/catat-panen` | Catat Panen 1: pilih sayur | `PilihSayurScreen` |
+| M06 | `/catat-panen/berat` | Catat Panen 2: berat & tanggal | `BeratTanggalScreen` |
+| M07 | `/catat-panen/periksa` | Catat Panen 3: periksa & simpan | `PeriksaPanenScreen` |
+| M08 | `/catat-panen/berhasil/:id` | Data panen tersimpan | `PanenTersimpanScreen` |
+| M09 | `/penjualan/:id` | Lengkapi Penjualan | `LengkapiPenjualanScreen` |
+| M10 | `/pembayaran/:id` | Catat Pembayaran | `CatatPembayaranScreen` |
+| M11 | `/laporan` | Laporan (tab) | `LaporanScreen` |
+| M12 | `/komoditas` | Daftar Komoditas (tab) | `DataKomoditasScreen` |
+| M13 | `/komoditas/tambah` | Tambah komoditas | `FormKomoditasScreen` |
+| M14 | `/pembayaran/:id/tersimpan` | Pembayaran tersimpan | `PembayaranTersimpanScreen` |
+| M15 | `/akun` | Akun | `AkunScreen` |
+| M16 | `/notifikasi` | Pemberitahuan | `NotifikasiScreen` |
+| M17 | `/cari` | Cari Catatan | `CariScreen` |
+| M18 | `/transaksi/:id/ubah` | Ubah Data transaksi | `UbahTransaksiScreen` |
+| M19 | `/harga` | Riwayat Harga Jual + prakiraan | `RiwayatHargaScreen` |
+| M20 | `/laporan/rekap` | Rekap per Sayur | `RekapSayurScreen` |
+| M21 | `/komoditas/ubah/:nama` | Ubah komoditas | `FormKomoditasScreen(namaLama)` |
+| M22 | `/lupa-sandi` | Lupa Kata Sandi | `LupaSandiScreen` |
+| M23 | `/akun/ubah-sandi` | Ubah Kata Sandi | `UbahSandiScreen` |
+| M24 | `/laporan/periode` | Pilih periode | `PilihPeriodeScreen` |
+| M25 | `/laporan/cetak` | Cetak & Unduh | `CetakLaporanScreen` |
+| M26 | `/laporan/pratinjau` | Pratinjau Dokumen | `PratinjauDokumenScreen` |
+| M27 | `/laporan/berhasil` | Dokumen berhasil dibuat | `DokumenBerhasilScreen` |
+| M28 | `/pembayaran/:id/nota` | Nota pembayaran | `NotaPembayaranScreen` |
+| M29 | `/komoditas/filter` | Filter komoditas | `FilterKomoditasScreen` |
+| M30 | `/akun/pengaturan` | Pengaturan | `PengaturanScreen` |
+| M31 | `/prakiraan` (`?sayur=Nama`) | Prakiraan Harga: tab Semua + tab per sayur | `PrakiraanScreen` |
+
+**Navigasi:** nav bawah berisi Beranda, Riwayat, tombol **+** (Catat Panen), Laporan, Komoditas.
+Mengetuk sebuah catatan: belum dijual → M09, belum dibayar sama sekali → M10, selain itu → M04.
+**Penjaga login:** sebelum masuk, hanya Splash, Masuk, dan Lupa Sandi yang bisa dibuka; langkah Catat Panen yang dibuka
+langsung tanpa draft lengkap dikembalikan ke langkah 1.
+**Transisi (dari prototype Figma):** geser masuk 300 ms, pudar antar tab 200 ms, Splash → Masuk pudar 400 ms,
+tombol + membuka Catat Panen dengan lingkaran menyebar.
+
+## 6. Fitur per layar
+
+- **Masuk (M01):** pertama kali dibuka menjadi **Buat Akun** (nama pengguna + kata sandi). Setelah ada akun menjadi **Masuk**.
+  Tombol "Lihat" menampilkan kata sandi. Nama pengguna tidak membedakan huruf besar/kecil. Sesi tetap tersimpan sampai keluar.
+- **Beranda (M02):** sapaan sesuai jam (pagi < 11.00, siang < 15.00, sore < 18.00, lalu malam) + nama pengguna, tanggal hari ini, kartu ringkasan (uang masuk bulan ini,
+  cincin % dibayar, total belum dibayar, hasil panen kg), menu cepat **Lengkapi Harga** (satu catatan belum dijual → langsung M09; lebih dari satu → Riwayat dengan saringan "Belum dijual" `/riwayat?saring=belum-dijual`, ketuk catatan yang mau diisi) / **Catat Bayaran** (dengan angka badge)
+  / **Lihat Laporan**, daftar **Perlu diurus**, dan kartu grafik **Harga [sayur] per kg** yang membuka M19, dengan **kartu Prakiraan hijau pekat** di atasnya (setelah "Perlu diurus") (huruf besar, untuk pemilik usia 35–60): "Perkiraan harga [sayur]" / "untuk bulan [bulan]", harga/kg,
+  "Naik/Turun n% dari [bulan terakhir]", dan "Perkiraan uang masuk Rp …" bila data panen cukup; diketuk membuka M31 (tab sayur itu). Ikon lonceng ke M16, ikon profil ke M15.
+- **Catat Panen (M05–M08):** pilih sayur aktif → isi tanggal panen (default hari ini), berat kg, nama pengepul (opsional)
+  → periksa → simpan dengan status *Menunggu Penjualan*. Setelah tersimpan: Kembali ke Beranda atau Catat Panen Lagi.
+- **Lengkapi Penjualan (M09):** tanggal terjual terisi tanggal panen (tidak melewati hari ini) dan berat terjual terisi berat panen (data asli; bisa diubah; data contoh: hari ini dan 118 kg seperti Figma), tinggal isi harga jual per kg; total penjualan dihitung otomatis.
+- **Catat Pembayaran (M10/M14):** tanggal uang diterima, pilihan **Lunas semua** atau **Sebagian dulu**, jumlah (maksimal sisa tagihan),
+  pratinjau status setelah disimpan. Setelah tersimpan bisa melihat & mencetak nota (M28) dan membagikannya ke WhatsApp lewat lembar bagikan.
+- **Riwayat (M03):** semua catatan dengan saringan Semua / Belum dijual / Belum lunas / Lunas (dengan jumlah), ikon cari ke M17.
+- **Detail Transaksi (M04):** status, sisa tagihan, bilah % dibayar, tombol Catat Pembayaran, linimasa "Perjalanan transaksi"
+  (panen dicatat → penjualan dilengkapi → pembayaran ke-n), dan akses Ubah Data (M18).
+- **Ubah Data (M18):** ubah tanggal/berat panen, pengepul, dan data penjualan.
+- **Cari (M17):** cari catatan menurut nama sayur atau nama pengepul/pembeli, bisa digabung dengan saringan status
+  (Semua / Belum dijual / Belum lunas / Lunas); menampilkan jumlah catatan ditemukan.
+- **Laporan (M11):** periode Bulan ini / Bulan lalu / Pilih tanggal (M24); total penjualan, rata-rata per kg, sudah vs belum dibayar,
+  hasil panen (terjual & menunggu), penjualan per sayur; tombol Unduh Laporan (PDF), Rekap per Sayur, Unduh Excel.
+- **Rekap per Sayur (M20):** "Hal penting" (panen terbanyak, harga tertinggi, paling banyak belum dibayar) dan rincian tiap sayur
+  (kali panen, total panen, terjual, rata-rata/kg, belum dibayar); tombol Unduh Tabel (Excel).
+- **Prakiraan Harga (M31, 3 Des 2026):** dibuka dengan mengetuk kartu prakiraan hijau di Beranda (langsung ke tab sayur di kartu).
+  Chip **Semua** + satu chip per sayur yang punya ≥ 2 bulan harga. Tab Semua: satu baris per sayur (bulan yang diramal, harga/kg,
+  Naik/Turun n% dari bulan terakhir); diketuk membuka tab sayur itu. Tab sayur: kartu hijau "Perkiraan harga [sayur] untuk bulan [bulan]",
+  grafik dengan titik prakiraan, lalu rincian (perkiraan panen/pendapatan, metode, data dipakai, keandalan).
+- **Riwayat Harga (M19):** pilih sayur, grafik harga per kg maksimal 6 bulan, catatan harga per bulan, grafik diberi titik prakiraan putus-putus (label bulan bertanda `*`),
+  kartu **Prakiraan** bulan depan (harga, % perubahan, **perkiraan panen kg**, **perkiraan pendapatan** = harga × panen
+  bila data panen ≥ 2 bulan, metode, jumlah data, keandalan).
+- **Cetak & Unduh (M25–M27):** pilih jenis dokumen, format PDF/Excel, periode; pratinjau; Cetak / Unduh PDF / Bagikan;
+  layar berhasil menampilkan nama file, ukuran, jumlah halaman, tombol Buka File.
+- **Komoditas (M12/M13/M21/M29):** daftar sayur dengan status aktif/nonaktif, tambah, ubah (nama, satuan, aktif), saring aktif/nonaktif.
+  Mengganti nama sayur ikut mengganti nama di semua catatan lamanya.
+- **Akun (M15):** nama pengguna, Ubah Kata Sandi (M23), Pengaturan (M30), bantuan ("Cara memakai aplikasi", "Hubungi lewat WhatsApp",
+  "Tentang aplikasi"), Keluar dari Akun.
+
+## 7. Data dan aturan bisnis
+
+**Tabel SQLite (versi 3):**
+`komoditas(nama PK, aktif, satuan, harga_acuan, diubah)`,
+`transaksi(id PK, nomor, komoditas, tanggal_panen, berat_panen_kg, tanggal_jual, berat_terjual_kg, harga_per_kg, pembeli, diubah)`,
+`pembayaran(id, transaksi_id FK cascade, tanggal, jumlah)`,
+`pengaturan(kunci PK, nilai)`, `notif_dibaca(id PK)`, `akun(id = 1, nama_pengguna, garam, hash_sandi)`.
+Tanggal disimpan dalam milidetik. File database: `maju_tani.db`. Versi 3 menambah kolom `diubah` (waktu terakhir diubah,
+0 = belum pernah diubah di HP itu) untuk sinkronisasi.
+
+- Satu catatan = satu kali panen. Nomor otomatis `PJ-001`, `PJ-002`, … (angka terbesar + 1).
+  Id catatan baru `t<mikrodetik>` supaya unik antar-HP (catatan lama tetap `t1`, `t2`, …).
+- **Status dihitung, tidak disimpan:**
+  - belum ada harga & berat terjual → *Menunggu Penjualan*
+  - sudah dijual, belum ada pembayaran → *Menunggu Pembayaran*
+  - masih ada sisa tagihan → *Dibayar Sebagian*
+  - sisa 0 → *Lunas*
+- Urutan tampil: belum dijual, belum dibayar, dibayar sebagian, lalu lunas; dalam status yang sama, terbaru dulu.
+- Total penjualan = berat terjual × harga per kg. Pembayaran boleh dicicil, maksimal sebesar sisa tagihan.
+- Waktu kejadian = tanggal yang dipilih + jam saat menyimpan.
+- **Akun:** satu akun pemilik; kata sandi minimal 8 karakter dan mengandung angka (aturan aplikasi; server minimal 8).
+- **Periode ringkasan** Beranda/Laporan default: tanggal 1 bulan ini s.d. hari ini.
+  - "Uang masuk" dihitung dari **tanggal pembayaran** di periode itu.
+  - Hasil panen dan rekap laporan dihitung dari **tanggal panen** di periode itu.
+  - "Belum dibayar" = semua sisa tagihan, tanpa batas periode.
+- **Komoditas awal:** Sawi, Bayam, Kangkung, Selada, Daun Bawang. Nonaktif = tidak muncul di Catat Panen.
+  `harga_acuan` dipakai sebagai harga terakhir bila sayur belum pernah terjual.
+
+## 7a. Server Supabase (sejak 30 Nov 2026)
+
+- **Proyek:** `mitra-maju-tani` di akun Supabase Dendi. URL & kunci publishable ada di `.env`.
+- **Akun pemilik (dibuat Dendi):** tabel `owner_profiles(id int2 PK = 1, user_id uuid FK auth.users, username unik, created_at)`
+  dan Edge Function `register-owner` (hanya boleh satu akun; 409 bila sudah ada) serta `login-owner`.
+  Nama pengguna dipetakan ke email internal `<username>@owner.mitramajutani.invalid` di Supabase Auth.
+  `register-owner` sempat error (variabel `secretKey`/`publishableKey` dideklarasikan dua kali, `secretKeys` tidak ada);
+  diperbaiki dan di-deploy ulang 30 Nov 2026 (membaca `SUPABASE_SECRET_KEYS`/`SUPABASE_PUBLISHABLE_KEYS`).
+- **Tabel data (dibuat 30 Nov 2026, `supabase/schema.sql`):**
+  `komoditas(owner_id, nama, aktif, satuan, harga_acuan, urutan, diubah; PK owner_id+nama)`,
+  `transaksi(owner_id, id, nomor, komoditas, tanggal_panen, berat_panen_kg, tanggal_jual, berat_terjual_kg, harga_per_kg,
+  pembeli, pembayaran jsonb [{tanggal, jumlah}], diubah; PK owner_id+id)`. `owner_id` default `auth.uid()`.
+  RLS: hanya akun yang login, hanya barisnya sendiri. Anon tidak punya akses.
+- **Login di aplikasi:** langsung `auth.signInWithPassword` dengan email internal di atas (sama dengan yang dilakukan
+  `login-owner`); Buat Akun memanggil `register-owner` lalu masuk. Sesi Supabase disimpan oleh `supabase_flutter`.
+  Setelah berhasil, hash kata sandi juga disimpan di HP sehingga **tanpa internet** masih bisa masuk dengan akun terakhir.
+  Ubah kata sandi perlu internet (sandi lama diperiksa di server, lalu `updateUser`).
+- **Layar Masuk:** dengan server, mode awal "Masuk" dan pilihan "Belum punya akun? Buat akun" selalu tampil (akun server
+  bisa belum ada walau HP punya akun lokal lama). Tanpa server, perilaku lama (Buat Akun hanya saat HP belum punya akun).
+- **Sinkronisasi (`AppStore.sinkronkan`):** SQLite tetap sumber utama (aplikasi tetap jalan tanpa internet).
+  Dijalankan saat aplikasi dibuka, setelah masuk/buat akun, dan 2 detik setelah ada perubahan data.
+  Untuk tiap catatan/komoditas, versi dengan `diubah` terbaru yang dipakai; yang hanya ada di satu sisi disalin.
+  HP baru: komoditas bawaan (`diubah` 0) diganti versi server. Ganti nama komoditas dicatat di pengaturan
+  `ganti_nama_tertunda` dan dikirim ke server sebelum data lain. Galat sinkronisasi hanya dicatat ke log.
+
+## 8. Prakiraan harga, panen, dan pendapatan (inti "prediksi tren")
+
+Data: rata-rata harga jual per kg tiap bulan (jumlah rupiah ÷ jumlah kg terjual, dikelompokkan menurut **bulan tanggal jual**),
+maksimal 6 bulan terakhir yang ada penjualannya. Kode: `lib/data/prakiraan.dart`.
+
+| Metode | Rumus |
+|---|---|
+| Rata-rata bergerak 3 bulan | ŷ = (yₙ₋₂ + yₙ₋₁ + yₙ) / 3 |
+| Pemulusan eksponensial (α = 0,5) | S₁ = y₁, Sₜ = α·yₜ + (1−α)·Sₜ₋₁, ŷ = Sₙ |
+| Tren linear (kuadrat terkecil) | b = Σ(x−x̄)(y−ȳ)/Σ(x−x̄)², a = ȳ − b·x̄, ŷ = a + b·n, dengan x = 0…n−1 |
+
+- **Pemilihan metode:** uji mundur, yaitu meramal bulan ke-t (t ≥ 3) dari bulan-bulan sebelumnya lalu dibandingkan dengan harga sebenarnya.
+  Metode dengan **MAPE** terkecil dipakai. MAPE = (100% / m) · Σ |yₜ − ŷₜ| / yₜ.
+- **Keandalan:** MAPE < 5% Tinggi, 5–10% Cukup, ≥ 10% Rendah.
+- **Batas kewajaran (3 Des 2026):** hasil tiap metode dijaga di 80%–120% dari harga terendah–tertinggi di deret (`Prakiraan._ramal`),
+  baik di prakiraan maupun di uji mundur. Penyebabnya: tren linear dari 2 titik (4.000 lalu 2.350) meramal Rp 700/kg.
+- **Aturan data:** 0–1 bulan → tidak ada prakiraan; 2–3 bulan → **rata-rata** saja (bukan tren linear), keandalan "Belum bisa diukur";
+  ≥ 4 bulan → metode terbaik + keandalan.
+- **Contoh README** (Sawi Mei–Okt 2026: 4.200, 4.500, 4.300, 4.600, 4.800, 5.000): rata-rata bergerak Rp 4.800 (MAPE 5,64%),
+  eksponensial Rp 4.816 (5,39%), **tren linear Rp 5.087 (5,24%, dipilih)**.
+- **Contoh di simulator (data contoh 20 Nov 2026):** Sawi Jun–Nov, harga Nov Rp 5.051/kg, prakiraan Des Rp 5.195/kg (+3%),
+  tren linear, 6 bulan, keandalan Tinggi (galat 4,3%).
+- **Prakiraan panen (3 Des 2026):** deret = total `berat_panen_kg` per bulan menurut **bulan tanggal panen**, maksimal 6 bulan;
+  bulan berjalan tidak ikut karena belum lengkap. Memakai 3 metode, uji mundur, dan aturan data yang sama (`Prakiraan.hitung`).
+  Diramal untuk bulan prakiraan harga (sesudah bulan terakhir riwayat harga); bila ada jeda bulan, tren linear memakai
+  parameter `langkah` (rata-rata dan pemulusan hasilnya datar). Kode: `AppStore.riwayatPanen`, `prakiraanPanen`, `bulanPrakiraan`.
+- **Prakiraan pendapatan:** prakiraan harga per kg × prakiraan panen kg, dihitung di kartu M19 (tidak disimpan). Muncul hanya
+  bila data panen ≥ 2 bulan. Tidak ada angka keandalan terpisah untuk pendapatan; yang ditampilkan keandalan harga.
+- **Batasan:** hanya dari harga masa lalu; tidak memperhitungkan musim, cuaca, atau harga pasar; data bulanan sedikit → hasil kasar.
+
+## 9. Notifikasi, pengaturan, dan dokumen
+
+- **Notifikasi (M16)** dibuat dari data, bukan dari server:
+  - catatan belum dijual ("… belum ada harga jual · n hari lalu")
+  - catatan belum dibayar ("… Rp … belum dibayar · sudah n hari")
+  - pembayaran masuk dalam 3 hari terakhir (otomatis dianggap sudah dibaca)
+  Status dibaca disimpan di tabel `notif_dibaca`.
+- **Pengaturan (M30):**
+  - Ukuran huruf: Sedang 0,9 / **Besar 1,0 (default, = Figma)** / Sangat Besar 1,15.
+  - Ukuran tampilan: Kecil 0,8 / **Sedang 0,88 (default)** / Normal 1,0 (= Figma).
+  - Cadangkan data: mengirim salinan file database lewat lembar bagikan (simpan ke Files/Drive atau kirim ke HP lain),
+    lalu mencatat tanggal terakhir dicadangkan.
+- **Dokumen:** jenis Laporan Penjualan, Rekap per Sayur, Riwayat Harga; format PDF atau Excel.
+  Nama file contoh `Laporan-Penjualan-Nov-2026.pdf`. Dibagikan lewat lembar bagikan sistem (di browser = diunduh).
+  Nota pembayaran (M28) bisa dibagikan ke WhatsApp.
+
+## 10. Menjalankan aplikasi
+
+Selalu dari folder `~/Developer/maju-tani`:
+
+```bash
+cd ~/Developer/maju-tani
+export PATH="$HOME/Developer/flutter/bin:$PATH"
+flutter pub get
+```
+
+**Agar tersambung ke Supabase, tambahkan `--dart-define-from-file=.env`** di setiap `flutter run`/`flutter build`.
+Tanpa itu aplikasi berjalan lokal saja.
+
+**Simulator iPhone**
+
+```bash
+xcrun simctl boot "iPhone 18 Pro"
+open -a "/Applications/Xcode.app/Contents/Developer/Applications/Simulator.app"
+flutter run -d "iPhone 18 Pro" --dart-define-from-file=.env
+```
+
+**Browser (Brave, karena Chrome tidak terpasang)**
+
+```bash
+export CHROME_EXECUTABLE="/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"
+flutter run -d chrome --dart-define-from-file=.env
+```
+
+Atau `flutter run -d web-server --web-port 8080` lalu buka http://localhost:8080.
+
+**iPhone asli:** perlu Apple ID di Xcode (Signing & Capabilities), Mode Pengembang di iPhone, lalu `flutter run -d <id-iPhone>`
+atau `flutter run --release -d <id-iPhone>`. Detail di README bagian 4.
+
+**APK Android** (dipasang manual, tanpa Play Store):
+
+```bash
+flutter build apk --release --dart-define-from-file=.env
+```
+
+Hasil: `build/app/outputs/flutter-apk/app-release.apk` (±68 MB, semua jenis prosesor). Versi kecil per prosesor:
+`flutter build apk --release --split-per-abi --dart-define-from-file=.env` → `app-arm64-v8a-release.apk` (±24 MB, untuk
+hampir semua HP Android sekarang), `app-armeabi-v7a-release.apk` (HP lama), `app-x86_64-release.apk` (emulator).
+Paket `com.majutani.maju_tani`, label "Maju Tani", versi 1.0.0 (1), minSdk 24 (Android 7). Ditandatangani **kunci debug**
+laptop ini (`CN=Android Debug`); APK dari laptop lain tidak bisa dipasang menimpa versi ini.
+
+Saat `flutter run` berjalan: `r` hot reload, `R` hot restart, `q` berhenti.
+
+## 11. Kualitas kode dan test
+
+- **3 Des 2026 (setelah prakiraan panen/pendapatan):** `flutter analyze` → *No issues found*; `flutter test` → **82 test lulus** semua.
+- 30 Nov 2026 (setelah sambung Supabase): 70 test lulus.
+- File test: `beranda_layout`, `catat_panen`, `database`, `dokumen`, `input`, `laporan_komoditas`, `layar_tambahan`, `masuk_layout`,
+  `penjualan_pembayaran`, `perbaikan_bug`, `prakiraan`, `riwayat_detail`, `splash`, `widget` (+ `figma_helper.dart`).
+- Test layar memakai `AppStore()` dengan data contoh bertanggal tetap 5 Nov 2026 agar posisi teks bisa dibandingkan dengan Figma.
+- Render satu layar ke PNG:
+  `flutter test test_pratinjau/pratinjau_test.dart --dart-define=RUTE=/beranda --dart-define=KELUAR=/tmp/beranda.png`
+
+## 12. Masalah yang pernah muncul dan solusinya
+
+| Masalah | Penyebab | Solusi |
+|---|---|---|
+| Aplikasi di simulator layar hitam saat ikon diketuk | Build debug Flutter di iOS hanya jalan lewat tooling | Selalu buka lewat `flutter run` (atau pakai `--release` di iPhone asli) |
+| `flutter: command not found` | Flutter belum di PATH | `export PATH="$HOME/Developer/flutter/bin:$PATH"` (taruh di `~/.zshrc` agar permanen) |
+| VS Code: "Could not find a Flutter SDK" | Ekstensi Dart belum tahu lokasi SDK | Klik **Locate SDK** → pilih `~/Developer/flutter` |
+| `flutter run -d chrome` gagal / Chrome tidak ditemukan | Google Chrome tidak terpasang | Set `CHROME_EXECUTABLE` ke Brave, atau pakai `-d web-server` |
+| "The Dart compiler exited unexpectedly" saat `flutter run -d chrome` (30 Nov 2026) | Belum diketahui; terjadi saat dijalankan dari folder clone `Untitled` dengan SDK yang belum dikenali VS Code | Jalankan ulang dari `~/Developer/maju-tani` setelah PATH benar; bila berulang, kirim log lengkapnya |
+| File baru (`readAI.md`, `CLAUDE.md`, `screenshots/`) tidak terlihat di VS Code | VS Code membuka clone kedua `~/Developer/Untitled`, sedangkan file itu belum di-push | Buka `~/Developer/maju-tani` (File → Open Folder); hapus clone `Untitled` |
+| Halaman web masih putih saat pertama dibuka | Kompilasi web pertama lama | Tunggu pesan "is being served at", lalu muat ulang sekali |
+| Data di simulator, browser, dan HP berbeda | Dijalankan tanpa `--dart-define-from-file=.env` (lokal saja), atau belum masuk dengan akun server | Jalankan dengan `.env`, lalu masuk dengan akun pemilik yang sama |
+| "Could not resolve host …supabase.co" (30 Nov 2026) | Proyek Supabase sempat di-pause; setelah Restore, router masih menyimpan DNS lama | Restore di Dashboard, tunggu beberapa menit, matikan-nyalakan WiFi |
+| APK release tidak punya izin internet (30 Nov 2026) | Template Flutter hanya menaruh `INTERNET` di manifest debug/profile | Ditambahkan di `android/app/src/main/AndroidManifest.xml` |
+| `register-owner` gagal (30 Nov 2026) | Deklarasi variabel dobel di kode fungsi | Diperbaiki & di-deploy ulang |
+| Dialog iOS "Save Password?" muncul setelah masuk | Fitur iOS, bukan dari aplikasi | Pilih "Not Now"; jangan ikut di screenshot |
+| Signing iPhone asli gagal (`No Accounts`, `No profiles…`, `Failed to register bundle identifier`) | Apple ID/Team/Bundle ID | Lihat tabel "Masalah umum" di README bagian 4 |
+| Akun Apple gratis: aplikasi tidak terbuka setelah 7 hari | Batas profil gratis | Pasang ulang dengan `flutter run` |
+
+## 13. Keterbatasan dan hal yang perlu diperhatikan
+
+- **Lupa Kata Sandi (M22) masih tampilan prototype:** isian nomor HP dan kode (terisi contoh), tombol "Kirim Kode" hanya kembali ke Masuk.
+  Kata sandi belum bisa diatur ulang dari aplikasi; pengguna diarahkan menghubungi tim pengembang (atur ulang di Supabase Auth).
+- Hanya satu akun pemilik (dibatasi `register-owner`); tidak ada multi-pengguna atau peran.
+- Sinkronisasi memakai jam HP ("yang terakhir diubah menang"); bila dua HP mengubah catatan yang sama, perubahan yang lebih
+  lama hilang. Penghapusan tidak disinkronkan (aplikasi memang tidak punya hapus catatan/komoditas).
+- Akun lokal lama (mis. `azkaazkiyaa` di simulator) tidak ada di server; setelah masuk dengan akun server, data HP itu ikut
+  terkirim ke akun server tersebut.
+- Belum ada tanda di layar apakah data sudah tersinkron.
+- Laporan menghitung catatan menurut **tanggal panen**, sedangkan "uang masuk" menurut **tanggal pembayaran**. Ini disengaja,
+  tapi perlu dijelaskan bila angka keduanya dibandingkan.
+- Prakiraan memakai rata-rata bulanan yang **berbobot kg** dan hanya dari bulan yang ada penjualannya (bulan kosong dilewati).
+- Excel tidak punya jumlah halaman; dokumen di browser diunduh, bukan dibuka lembar bagikan.
+- `AppStore()` tanpa database = mode data contoh (dipakai test/pratinjau); tanggal "hari ini" di mode itu tetap 5 Nov 2026.
+
+## 14. Belum tersedia
+
+- Lupa kata sandi lewat SMS/WhatsApp (butuh layanan SMS di server).
+- Indikator status sinkronisasi di layar.
+- Mengembalikan (restore) data dari file cadangan.
+- Pengingat harian "lengkapi harga".
+- Nomor WhatsApp tim pengembang di menu Akun.
+- APK belum pernah dicoba di HP Android asli/emulator. Distribusi direncanakan lewat GitHub Releases/Google Drive.
+- Keystore rilis sendiri (APK masih ditandatangani kunci debug laptop ini).
+
+## 15. Dokumen capstone
+
+- **Hasil Pengembangan Prototype** (`Hasil_Pengembangan_Prototype_3maung.pdf`, 11 halaman A4), dibuat 20 Nov 2026.
+  Halaman judul, ringkasan + 8 fitur utama, 16 layar (2 per halaman) dengan keterangan, dan link Figma di halaman terakhir.
+  File PDF sudah dipindahkan dari folder proyek oleh pemilik.
+- Gambar dari 16 screenshot iOS Simulator di `screenshots/` (`01-splash` s.d. `16-laporan-berhasil`), semuanya dari aplikasi
+  (tidak ada mockup), dengan data contoh 60 catatan sawi, bayam, kangkung, selada, daun bawang (Jun–Nov 2026) + 1 panen
+  Bayam 85 kg yang dicatat lewat layar.
+- Urutan layar: splash, masuk, beranda, catat panen (3 langkah + tersimpan), riwayat, detail transaksi, catat pembayaran,
+  laporan, rekap per sayur, grafik & prakiraan harga, unduh laporan (atur, pratinjau, berhasil).
+- Data contoh itu sudah dihapus dari simulator; database simulator dikembalikan ke data asli pemilik (akun `azkaazkiyaa`, 1 catatan).
+
+## 16. Riwayat perubahan
+
+Catatan terbaru di atas.
+
+- **3 Des 2026**: Prakiraan diperbaiki dan dibuatkan halaman: (1) hasil dibatasi 80%–120% kisaran harga yang pernah terjadi dan data
+  2–3 bulan memakai rata-rata, bukan tren linear (sebelumnya bisa meramal Rp 700/kg); (2) halaman baru **Prakiraan Harga (M31)** dengan
+  tab Semua + per sayur; (3) kartu prakiraan di Beranda kini menyebut nama sayur dan bulannya, dan membuka M31. Widget
+  `KartuPrakiraanUtama`/`KartuPrakiraan` dipindah ke `lib/widgets/kartu_prakiraan.dart`. Test baru (82 lulus). Menjalankan `dart format`
+  tanpa sengaja merapikan 5 file lain (`dokumen.dart`, `laporan_screen.dart`, `header_ringkas.dart`, `input_test.dart`, `perbaikan_bug_test.dart`), hanya format.
+
+- **3 Des 2026**: Lengkapi Penjualan: tanggal terjual kini terisi tanggal panen (data asli). Tombol **Lengkapi Harga** di Beranda:
+  bila ada lebih dari satu catatan belum dijual, membuka Riwayat dengan saringan "Belum dijual" supaya pemilik memilih catatannya
+  (`Rute.riwayatBelumDijual`, `RiwayatScreen(belumDijualDulu)`); satu catatan tetap langsung ke M09. Test baru di `database_test.dart` (78 lulus).
+
+- **3 Des 2026**: Kartu Prakiraan Beranda dipindah ke atas kartu grafik harga.
+- **3 Des 2026**: Lengkapi Penjualan (M09) kini mengisi berat terjual otomatis dengan berat panen (data asli; data contoh tetap 118 kg
+  seperti Figma). Prakiraan di Beranda diganti kartu hijau pekat berhuruf besar (`_KartuPrakiraanBeranda`) agar lebih menonjol.
+  Test baru di `database_test.dart` (76 test lulus, analyze bersih).
+
+- **3 Des 2026**: Fitur prakiraan diperluas dari catatan sendiri: prakiraan berat panen bulanan dan perkiraan pendapatan
+  (harga × panen) di kartu Prakiraan M19; grafik M19 menampilkan titik prakiraan putus-putus dengan label bulan `*`;
+  Beranda menambah satu baris prakiraan harga di bawah kartu grafik. `HasilPrakiraan.hargaPerKg` diganti `nilai`;
+  `Prakiraan.hitung`/`trenLinear` punya parameter `langkah`; model baru `VolumeBulanan`. Tanpa perubahan skema database/Supabase.
+  Test baru di `prakiraan_test.dart` (75 test lulus, analyze bersih). Tampilan M19/M02 berubah, screenshot capstone dan Figma belum disesuaikan.
+
+- **30 Nov 2026**: APK release pertama di-build (`--dart-define-from-file=.env`); izin `INTERNET` ditambahkan ke manifest utama
+  Android (sebelumnya hanya debug/profile, sehingga APK tidak bisa ke Supabase). Build pertama ±7,5 menit (Gradle juga
+  mengunduh CMake 3.22.1). Belum dicoba di HP Android.
+- **30 Nov 2026**: Android SDK dipasang lewat Homebrew (command-line tools, platform 36, build-tools 36.0.0, NDK 28.2);
+  `flutter doctor` Android toolchain ✓. APK belum di-build.
+- **30 Nov 2026**: Aplikasi disambungkan ke Supabase: `lib/data/server.dart`, akun lewat Supabase Auth (+ cadangan masuk
+  tanpa internet), sinkronisasi dua arah (`AppStore.sinkronkan`), SQLite versi 3 (kolom `diubah`), id catatan unik antar-HP,
+  `supabase/schema.sql` (tabel `komoditas`/`transaksi` + RLS + grant) dijalankan di proyek Dendi, `register-owner`
+  diperbaiki & di-deploy ulang, `buatAkun`/`masuk`/`ubahSandi` kini mengembalikan pesan galat. Test baru `sinkron_test.dart`.
+  Akun pemilik dibuat lewat aplikasi di simulator; sinkronisasi pertama terbukti: `owner_profiles` 1, `transaksi` 1, `komoditas` 5 baris.
+- **30 Nov 2026**: Dibuat `.env` (URL + anon key Supabase) dan `.env.example`; `.env` ditambahkan ke `.gitignore`.
+  Aplikasi belum terhubung ke Supabase.
+- **30 Nov 2026**: `readAI.md` dilengkapi: lingkungan kerja, fitur per layar, notifikasi/pengaturan/dokumen, hasil test
+  (analyze bersih, 66 test lulus), masalah & solusi, keterbatasan.
+- **30 Nov 2026**: `readAI.md` dibuat sebagai konteks untuk Claude Chat; aturan pembaruan otomatis ditambahkan di `CLAUDE.md`.
+  Ditemukan clone kedua di `~/Developer/Untitled` yang membuat file baru tidak terlihat di VS Code.
+- **20 Nov 2026**: 16 screenshot simulator di `screenshots/` dan PDF Hasil Pengembangan Prototype dibuat. Kode aplikasi tidak berubah.
+- Sebelumnya (git): `d2dd836` aplikasi awal → `da87d27` perbaikan bug → `e52ec33` pembaruan → `eccf82e` perbaikan tampilan.

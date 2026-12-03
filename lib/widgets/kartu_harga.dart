@@ -11,9 +11,13 @@ import 'kotak_kaca.dart';
 /// Kartu harga per kg: harga terakhir, lencana perubahan, grafik 6 bulan,
 /// dan nama bulan ("Kartu harga" di M02 & M19).
 class KartuHarga extends StatelessWidget {
-  const KartuHarga({super.key, required this.riwayat, this.onTap});
+  const KartuHarga({super.key, required this.riwayat, this.prakiraan, this.bulanPrakiraan, this.onTap});
 
   final List<HargaBulanan> riwayat;
+
+  /// Prakiraan harga bulan [bulanPrakiraan]; bila diisi, grafik menampilkan titik putus-putus dan bulannya.
+  final int? prakiraan;
+  final DateTime? bulanPrakiraan;
   final VoidCallback? onTap;
 
   @override
@@ -48,7 +52,7 @@ class KartuHarga extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
-          GrafikGaris(nilai: nilai),
+          GrafikGaris(nilai: nilai, prakiraan: prakiraan),
           const SizedBox(height: 12),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -56,8 +60,10 @@ class KartuHarga extends StatelessWidget {
               for (final (i, h) in riwayat.indexed)
                 Text(
                   Format.bulanPendek(h.bulan),
-                  style: i == riwayat.length - 1 ? AppText.bulanGrafikAktif : AppText.bulanGrafik,
+                  style: i == riwayat.length - 1 && prakiraan == null ? AppText.bulanGrafikAktif : AppText.bulanGrafik,
                 ),
+              if (prakiraan != null && bulanPrakiraan != null)
+                Text('${Format.bulanPendek(bulanPrakiraan!)}*', style: AppText.bulanGrafikAktif),
             ],
           ),
         ],

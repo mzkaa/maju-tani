@@ -154,9 +154,23 @@ class LengkapiPenjualanScreen extends StatefulWidget {
 
 class _LengkapiPenjualanScreenState extends State<LengkapiPenjualanScreen> {
   late final AppStore _store = context.read<AppStore>();
-  late DateTime _tanggal = _store.hariIni;
-  // Data contoh: isian awal seperti di Figma.
-  late final _berat = TextEditingController(text: _store.dataContoh ? '${SampleData.contohBeratTerjual}' : '');
+  // Data asli: tanggal terjual terisi tanggal panen (tidak melewati hari ini); tinggal diubah bila beda.
+  // Data contoh: hari ini, seperti di Figma.
+  late DateTime _tanggal = _tanggalAwal();
+
+  DateTime _tanggalAwal() {
+    final panen = _store.cariTransaksi(widget.id)?.tanggalPanen;
+    final hariIni = _store.hariIni;
+    if (_store.dataContoh || panen == null || panen.isAfter(hariIni)) return hariIni;
+    return DateTime(panen.year, panen.month, panen.day, hariIni.hour, hariIni.minute);
+  }
+
+  // Data contoh: isian awal seperti di Figma. Data asli: berat terjual diisi berat panen, tinggal diubah bila beda.
+  late final _berat = TextEditingController(
+    text: _store.dataContoh
+        ? '${SampleData.contohBeratTerjual}'
+        : '${_store.cariTransaksi(widget.id)?.beratPanenKg ?? ''}',
+  );
   late final _harga = TextEditingController(text: _store.dataContoh ? Format.rupiah(SampleData.contohHargaJual) : '');
   String? _galatBerat;
   String? _galatHarga;

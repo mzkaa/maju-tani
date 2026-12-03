@@ -10,17 +10,12 @@ enum MetodePrakiraan {
   final String label;
 }
 
-/// Hasil peramalan harga satu komoditas untuk bulan berikutnya.
+/// Hasil peramalan satu deret bulanan (harga per kg atau berat panen kg) untuk bulan berikutnya.
 class HasilPrakiraan {
-  const HasilPrakiraan({
-    required this.hargaPerKg,
-    required this.metode,
-    required this.jumlahData,
-    required this.mape,
-  });
+  const HasilPrakiraan({required this.nilai, required this.metode, required this.jumlahData, required this.mape});
 
-  /// Prakiraan harga bulan depan (rupiah per kg).
-  final int hargaPerKg;
+  /// Nilai prakiraan: rupiah per kg untuk deret harga, kg untuk deret berat panen.
+  final int nilai;
   final MetodePrakiraan metode;
   final int jumlahData;
 
@@ -51,6 +46,12 @@ abstract final class Prakiraan {
   static const _alpha = 0.5;
   static const _jendela = 3;
 
+  /// Prakiraan dijaga di sekitar harga yang pernah terjadi: tidak lebih rendah dari 80% harga terendah
+  /// dan tidak lebih tinggi dari 120% harga tertinggi di deret. Tanpa batas ini garis tren dari 2–3 bulan
+  /// yang naik-turun tajam bisa meloncat ke angka yang tidak masuk akal (mis. 4.000 lalu 2.350 → Rp 700).
+  static const _batasBawah = 0.8;
+  static const _batasAtas = 1.2;
+
   /// Rata-rata [_jendela] bulan terakhir.
   static double rataRataBergerak(List<double> y) {
     final ambil = y.sublist(math.max(0, y.length - _jendela));
@@ -68,7 +69,8 @@ abstract final class Prakiraan {
   }
 
   /// Garis tren kuadrat terkecil ŷ = a + b·x (x = 0, 1, 2, …) dihitung untuk x berikutnya.
-  static double trenLinear(List<double> y) {
+  /// [langkah] = berapa bulan setelah data terakhir (1 = bulan berikutnya).
+  static double trenLinear(List<double> y, {int langkah = 1}) {
     final n = y.length;
     if (n == 1) return y.first;
     final rataX = (n - 1) / 2;
@@ -81,14 +83,19 @@ abstract final class Prakiraan {
     }
     final b = atas / bawah;
     final a = rataY - b * rataX;
-    return a + b * n;
+    return a + b * (n - 1 + langkah);
   }
 
-  static double _ramal(MetodePrakiraan m, List<double> y) => switch (m) {
-    MetodePrakiraan.rataRataBergerak => rataRataBergerak(y),
-    MetodePrakiraan.pemulusanEksponensial => pemulusanEksponensial(y),
-    MetodePrakiraan.trenLinear => trenLinear(y),
-  };
+  /// Metode rata-rata dan pemulusan hasilnya datar, jadi [langkah] hanya memengaruhi tren linear.
+  /// Hasilnya dibatasi ke kisaran harga yang pernah terjadi ([_batasBawah]–[_batasAtas]).
+  static double _ramal(MetodePrakiraan m, List<double> y, {int langkah = 1}) {
+    final mentah = switch (m) {
+      MetodePrakiraan.rataRataBergerak => rataRataBergerak(y),
+      MetodePrakiraan.pemulusanEksponensial => pemulusanEksponensial(y),
+      MetodePrakiraan.trenLinear => trenLinear(y, langkah: langkah),
+    };
+    return mentah.clamp(y.reduce(math.min) * _batasBawah, y.reduce(math.max) * _batasAtas);
+  }
 
   /// MAPE uji mundur: meramal yₜ dari y₀..yₜ₋₁ untuk tiap t ≥ 2, lalu rata-rata |yₜ − ŷₜ| / yₜ × 100.
   static double? mape(MetodePrakiraan m, List<double> y) {
@@ -103,14 +110,16 @@ abstract final class Prakiraan {
     return banyak == 0 ? null : jumlah / banyak;
   }
 
-  /// Prakiraan harga bulan depan dari harga per kg tiap bulan (lama → baru); null bila data kurang dari [minimumData].
+  /// Prakiraan dari deret bulanan [deret] (lama → baru); null bila data kurang dari [minimumData].
+  /// [langkah] = jarak bulan yang diramal dari bulan terakhir di [deret] (default bulan berikutnya).
   ///
-  /// Data 2–3 bulan: tren linear saja (belum bisa diuji). Data ≥ 4 bulan: metode dengan MAPE terkecil.
-  static HasilPrakiraan? hitung(List<int> harga) {
-    if (harga.length < minimumData) return null;
-    final y = [for (final h in harga) h.toDouble()];
+  /// Data 2–3 bulan: rata-rata saja (belum bisa diuji, dan garis tren dari 2–3 titik terlalu mudah meloncat).
+  /// Data ≥ 4 bulan: metode dengan MAPE terkecil.
+  static HasilPrakiraan? hitung(List<int> deret, {int langkah = 1}) {
+    if (deret.length < minimumData) return null;
+    final y = [for (final h in deret) h.toDouble()];
 
-    var terbaik = MetodePrakiraan.trenLinear;
+    var terbaik = MetodePrakiraan.rataRataBergerak;
     double? mapeTerbaik;
     if (y.length >= minimumUjiMundur) {
       for (final m in MetodePrakiraan.values) {
@@ -121,7 +130,7 @@ abstract final class Prakiraan {
         }
       }
     }
-    final nilai = math.max(0, _ramal(terbaik, y)).round();
-    return HasilPrakiraan(hargaPerKg: nilai, metode: terbaik, jumlahData: y.length, mape: mapeTerbaik);
+    final nilai = math.max(0, _ramal(terbaik, y, langkah: langkah)).round();
+    return HasilPrakiraan(nilai: nilai, metode: terbaik, jumlahData: y.length, mape: mapeTerbaik);
   }
 }

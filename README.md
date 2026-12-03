@@ -4,8 +4,14 @@ Aplikasi pencatatan **panen, penjualan, dan pembayaran** untuk UMKM pertanian, d
 Satu kode yang sama berjalan di **browser (web)**, **iOS**, dan **Android**.
 
 Semua data (akun, catatan panen, penjualan, pembayaran, komoditas) disimpan di **database SQLite lokal**
-di perangkat masing-masing. Belum ada server backend, jadi data di browser, iPhone, dan HP Android
-**tidak saling tersambung**.
+di perangkat, lalu disalin ke **server Supabase** tim bila aplikasi dijalankan dengan file `.env`:
+
+```bash
+flutter run --dart-define-from-file=.env
+```
+
+Isi `.env` (lihat `.env.example`): `SUPABASE_URL` dan `SUPABASE_ANON_KEY` (kunci publishable). Tabel server dibuat
+dengan `supabase/schema.sql`. Tanpa `.env`, aplikasi berjalan lokal saja dan data tiap perangkat terpisah.
 
 ---
 
@@ -219,8 +225,10 @@ Metode dengan MAPE terkecil yang dipakai. Keandalan: MAPE < 5% **Tinggi**, 5–1
 | Bulan yang punya penjualan | Yang ditampilkan |
 |---|---|
 | 0–1 | Tidak ada prakiraan |
-| 2–3 | Tren linear saja, keandalan "Belum bisa diukur" (data terlalu sedikit untuk diuji) |
+| 2–3 | Rata-rata saja, keandalan "Belum bisa diukur" (data terlalu sedikit untuk diuji; garis tren dari 2–3 titik mudah meloncat) |
 | ≥ 4 | Metode terbaik menurut MAPE, lengkap dengan keandalannya |
+
+Hasil prakiraan selalu dijaga di kisaran harga yang pernah terjadi: tidak di bawah 80% harga terendah dan tidak di atas 120% harga tertinggi.
 
 **Contoh** (data contoh Sawi, Mei–Okt 2026: 4.200, 4.500, 4.300, 4.600, 4.800, 5.000):
 
@@ -229,6 +237,9 @@ Metode dengan MAPE terkecil yang dipakai. Keandalan: MAPE < 5% **Tinggi**, 5–1
 | Rata-rata bergerak 3 bulan | Rp 4.800 | 5,64% |
 | Pemulusan eksponensial | Rp 4.816 | 5,39% |
 | **Tren linear** (dipilih) | **Rp 5.087** | **5,24%** |
+
+Dengan cara yang sama aplikasi meramal **berat panen** bulan depan (total kg per bulan dari catatan panen, bulan berjalan
+tidak ikut). Bila data panen minimal 2 bulan, kartu Prakiraan juga menampilkan **perkiraan pendapatan** = prakiraan harga × prakiraan panen.
 
 Batasan: prakiraan hanya memakai harga masa lalu, tidak memperhitungkan musim, cuaca, atau harga pasar,
 dan dengan data bulanan yang sedikit hasilnya kasar. Anggap sebagai pegangan, bukan kepastian.
