@@ -47,14 +47,13 @@ class Server {
     }
   }
 
-  /// Membuat akun pemilik lewat fungsi `register-owner` (hanya boleh satu akun).
-  /// Mengembalikan pesan galat, atau null bila berhasil.
+  /// Membuat akun pemilik lewat fungsi `register-owner` (boleh banyak akun; nama pengguna unik,
+  /// 409 bila sudah dipakai). Mengembalikan pesan galat dari server, atau null bila berhasil.
   Future<String?> daftar(String nama, String sandi) async {
     try {
       await _sb.functions.invoke('register-owner', body: {'username': nama, 'password': sandi});
       return null;
     } on FunctionException catch (e) {
-      if (e.status == 409) return 'Akun pemilik sudah ada. Pilih "Masuk" lalu pakai akun itu.';
       final pesan = e.details is Map ? (e.details as Map)['error'] : null;
       return pesan is String ? pesan : 'Gagal membuat akun. Coba lagi.';
     } catch (_) {

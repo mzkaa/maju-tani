@@ -4,7 +4,7 @@
 > isi aplikasi, cara kerjanya, lingkungan kerja, masalah yang pernah muncul, dan status terakhir.
 > Panduan pemasangan untuk manusia ada di `README.md`.
 >
-> **Terakhir diperbarui:** 3 Desember 2026
+> **Terakhir diperbarui:** 9 Desember 2026
 >
 > Untuk AI yang membaca: semua isi di sini sudah dicek dengan kode. Yang belum ada di kode ditulis di
 > bagian "Belum tersedia" atau "Keterbatasan", jangan dianggap sebagai fitur.
@@ -49,7 +49,7 @@ pengepul menjual ke pasar, dan pembayaran sering dicicil. Aplikasi mencatat alur
 **panen → penjualan → pembayaran**, merekap penjualan per periode dan per sayur, lalu mengolah riwayat harga
 menjadi **prakiraan harga bulan depan**.
 
-**Pengguna:** satu pemilik usaha per perangkat. Antarmuka berbahasa Indonesia, huruf besar, alur langkah demi langkah.
+**Pengguna:** pemilik usaha; dengan server boleh banyak akun (data terpisah per akun), satu akun masuk per perangkat. Antarmuka berbahasa Indonesia, huruf besar, alur langkah demi langkah.
 
 ## 2. Teknologi
 
@@ -96,6 +96,8 @@ menjadi **prakiraan harga bulan depan**.
 | `lib/data/database.dart` | Skema SQLite (versi 3) dan baca/tulis |
 | `lib/data/server.dart` | Server Supabase: masuk/daftar/ubah sandi/keluar, unduh & unggah data, ganti nama komoditas |
 | `supabase/schema.sql` | SQL tabel `komoditas` & `transaksi` + RLS + grant di Supabase (sudah dijalankan 30 Nov 2026) |
+| `supabase/banyak_akun.sql` | SQL yang membuka batas satu akun di `owner_profiles` (sudah dijalankan 9 Des 2026) |
+| `supabase/functions/register-owner/index.ts` | Salinan kode Edge Function `register-owner` yang ter-deploy (banyak akun, nama unik) |
 | `lib/widgets/kartu_prakiraan.dart` | `KartuPrakiraanUtama` (kartu hijau besar, Beranda & M31) dan `KartuPrakiraan` (rincian metode/keandalan, M19 & M31) |
 | `lib/data/prakiraan.dart` | Prakiraan bulanan (3 metode + uji mundur MAPE), dipakai untuk harga dan berat panen |
 | `lib/data/dokumen.dart` | Laporan PDF/Excel dan nota pembayaran |
@@ -212,7 +214,7 @@ Tanggal disimpan dalam milidetik. File database: `maju_tani.db`. Versi 3 menamba
 - Urutan tampil: belum dijual, belum dibayar, dibayar sebagian, lalu lunas; dalam status yang sama, terbaru dulu.
 - Total penjualan = berat terjual × harga per kg. Pembayaran boleh dicicil, maksimal sebesar sisa tagihan.
 - Waktu kejadian = tanggal yang dipilih + jam saat menyimpan.
-- **Akun:** satu akun pemilik; kata sandi minimal 8 karakter dan mengandung angka (aturan aplikasi; server minimal 8).
+- **Akun:** dengan server banyak akun, masing-masing datanya sendiri; tanpa server satu akun per HP; kata sandi minimal 8 karakter dan mengandung angka (aturan aplikasi; server minimal 8).
 - **Periode ringkasan** Beranda/Laporan default: tanggal 1 bulan ini s.d. hari ini.
   - "Uang masuk" dihitung dari **tanggal pembayaran** di periode itu.
   - Hasil panen dan rekap laporan dihitung dari **tanggal panen** di periode itu.
@@ -223,8 +225,9 @@ Tanggal disimpan dalam milidetik. File database: `maju_tani.db`. Versi 3 menamba
 ## 7a. Server Supabase (sejak 30 Nov 2026)
 
 - **Proyek:** `mitra-maju-tani` di akun Supabase Dendi. URL & kunci publishable ada di `.env`.
-- **Akun pemilik (dibuat Dendi):** tabel `owner_profiles(id int2 PK = 1, user_id uuid FK auth.users, username unik, created_at)`
-  dan Edge Function `register-owner` (hanya boleh satu akun; 409 bila sudah ada) serta `login-owner`.
+- **Akun pemilik (dibuat Dendi):** tabel `owner_profiles(id int PK identity, user_id uuid FK auth.users unik, username unik, created_at)`
+  dan Edge Function `register-owner` (boleh banyak akun sejak 9 Des 2026; 409 "Nama pengguna sudah dipakai" bila nama ada) serta
+  `login-owner`. Akun yang ada per 9 Des 2026: `dendi`.
   Nama pengguna dipetakan ke email internal `<username>@owner.mitramajutani.invalid` di Supabase Auth.
   `register-owner` sempat error (variabel `secretKey`/`publishableKey` dideklarasikan dua kali, `secretKeys` tidak ada);
   diperbaiki dan di-deploy ulang 30 Nov 2026 (membaca `SUPABASE_SECRET_KEYS`/`SUPABASE_PUBLISHABLE_KEYS`).
@@ -239,6 +242,9 @@ Tanggal disimpan dalam milidetik. File database: `maju_tani.db`. Versi 3 menamba
   Ubah kata sandi perlu internet (sandi lama diperiksa di server, lalu `updateUser`).
 - **Layar Masuk:** dengan server, mode awal "Masuk" dan pilihan "Belum punya akun? Buat akun" selalu tampil (akun server
   bisa belum ada walau HP punya akun lokal lama). Tanpa server, perilaku lama (Buat Akun hanya saat HP belum punya akun).
+- **Ganti akun di HP yang sama:** saat Keluar, data dikirim dulu ke server lalu sesi server ditutup (Masuk berikutnya
+  menunggu proses ini). Bila yang masuk/buat akun berbeda dari akun terakhir di HP, catatan, komoditas (kembali ke bawaan),
+  notifikasi dibaca, dan draft di HP dihapus (`Penyimpanan.kosongkanData`), lalu data akun baru diunduh dari server.
 - **Sinkronisasi (`AppStore.sinkronkan`):** SQLite tetap sumber utama (aplikasi tetap jalan tanpa internet).
   Dijalankan saat aplikasi dibuka, setelah masuk/buat akun, dan 2 detik setelah ada perubahan data.
   Untuk tiap catatan/komoditas, versi dengan `diubah` terbaru yang dipakai; yang hanya ada di satu sisi disalin.
@@ -361,6 +367,8 @@ Saat `flutter run` berjalan: `r` hot reload, `R` hot restart, `q` berhenti.
 | Halaman web masih putih saat pertama dibuka | Kompilasi web pertama lama | Tunggu pesan "is being served at", lalu muat ulang sekali |
 | Data di simulator, browser, dan HP berbeda | Dijalankan tanpa `--dart-define-from-file=.env` (lokal saja), atau belum masuk dengan akun server | Jalankan dengan `.env`, lalu masuk dengan akun pemilik yang sama |
 | "Could not resolve host …supabase.co" (30 Nov 2026) | Proyek Supabase sempat di-pause; setelah Restore, router masih menyimpan DNS lama | Restore di Dashboard, tunggu beberapa menit, matikan-nyalakan WiFi |
+| Login/daftar gagal di APK, data tidak masuk Supabase (9 Des 2026) | Proyek Supabase gratis otomatis di-pause setelah ±1 minggu tidak dipakai (alamat jadi NXDOMAIN di semua DNS) | Restore di Dashboard; di HP keluar lalu masuk lagi dengan akun pemilik server agar sinkronisasi jalan |
+| Build gagal: `dart:typed_data`, `Locale`, `FontWeight` tidak ditemukan (9 Des 2026) | File di cache Flutter SDK (`bin/cache/pkg/sky_engine`) dan font proyek `assets/fonts/*.ttf` terhapus 4 Des 2026 (penyebab di luar proyek) | `git restore assets/fonts`; di `~/Developer/flutter`: `git restore .`, `rm -rf bin/cache`, `flutter precache --android` |
 | APK release tidak punya izin internet (30 Nov 2026) | Template Flutter hanya menaruh `INTERNET` di manifest debug/profile | Ditambahkan di `android/app/src/main/AndroidManifest.xml` |
 | `register-owner` gagal (30 Nov 2026) | Deklarasi variabel dobel di kode fungsi | Diperbaiki & di-deploy ulang |
 | Dialog iOS "Save Password?" muncul setelah masuk | Fitur iOS, bukan dari aplikasi | Pilih "Not Now"; jangan ikut di screenshot |
@@ -371,7 +379,8 @@ Saat `flutter run` berjalan: `r` hot reload, `R` hot restart, `q` berhenti.
 
 - **Lupa Kata Sandi (M22) masih tampilan prototype:** isian nomor HP dan kode (terisi contoh), tombol "Kirim Kode" hanya kembali ke Masuk.
   Kata sandi belum bisa diatur ulang dari aplikasi; pengguna diarahkan menghubungi tim pengembang (atur ulang di Supabase Auth).
-- Hanya satu akun pemilik (dibatasi `register-owner`); tidak ada multi-pengguna atau peran.
+- Banyak akun hanya berarti data terpisah per akun; belum ada data bersama antar-akun atau peran (pemilik/karyawan).
+- Ganti akun saat offline: catatan akun lama yang belum terkirim ke server hilang dari HP saat akun lain masuk.
 - Sinkronisasi memakai jam HP ("yang terakhir diubah menang"); bila dua HP mengubah catatan yang sama, perubahan yang lebih
   lama hilang. Penghapusan tidak disinkronkan (aplikasi memang tidak punya hapus catatan/komoditas).
 - Akun lokal lama (mis. `azkaazkiyaa` di simulator) tidak ada di server; setelah masuk dengan akun server, data HP itu ikut
@@ -409,6 +418,11 @@ Saat `flutter run` berjalan: `r` hot reload, `R` hot restart, `q` berhenti.
 
 Catatan terbaru di atas.
 
+- **9 Des 2026**: Banyak akun. Supabase: batas `id = 1` di `owner_profiles` dihapus (`supabase/banyak_akun.sql`) dan
+  `register-owner` di-deploy ulang (nama unik, 409 "Nama pengguna sudah dipakai"). Aplikasi: pesan galat daftar dari server,
+  Keluar mengirim data dulu, ganti akun mengosongkan data HP. Test baru di `sinkron_test.dart`. APK di-build ulang.
+- **9 Des 2026**: APK release di-build ulang dari kode terbaru (`--split-per-abi --dart-define-from-file=.env`). Font proyek dan cache
+  Flutter SDK yang terhapus dipulihkan. Server Supabase sempat ter-pause lalu aktif lagi. Akun pemilik di simulator: `dendi`.
 - **3 Des 2026**: Prakiraan diperbaiki dan dibuatkan halaman: (1) hasil dibatasi 80%–120% kisaran harga yang pernah terjadi dan data
   2–3 bulan memakai rata-rata, bukan tren linear (sebelumnya bisa meramal Rp 700/kg); (2) halaman baru **Prakiraan Harga (M31)** dengan
   tab Semua + per sayur; (3) kartu prakiraan di Beranda kini menyebut nama sayur dan bulannya, dan membuka M31. Widget

@@ -188,7 +188,9 @@ Hasilnya ada di `build/app/outputs/flutter-apk/app-release.apk`.
 
 1. Saat pertama dibuka, layar **Buat Akun** muncul. Isi nama pengguna dan kata sandi
    (minimal 8 huruf/angka dan ada angkanya).
-2. Satu perangkat = satu akun pemilik. Setelah akun dibuat, berikutnya cukup **Masuk**.
+2. Dengan server (`.env`), boleh banyak akun; tiap akun punya datanya sendiri. Bila akun lain masuk di HP yang sama,
+   data akun sebelumnya dihapus dari HP (sudah tersimpan di server). Tanpa server, satu perangkat = satu akun.
+   Setelah akun dibuat, berikutnya cukup **Masuk**.
 3. Kata sandi disimpan sebagai hash (PBKDF2-SHA256), bukan teks asli.
 4. Cadangkan data dari **Akun › Pengaturan › Cadangkan data**.
 

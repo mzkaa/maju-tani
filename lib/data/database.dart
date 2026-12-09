@@ -6,7 +6,7 @@ import 'package:sqflite/sqflite.dart';
 import '../models/komoditas.dart';
 import '../models/transaksi.dart';
 
-/// Satu-satunya akun pemilik di HP ini.
+/// Akun pemilik yang terakhir masuk di HP ini.
 typedef AkunTersimpan = ({String namaPengguna, String garam, String hashSandi});
 
 /// Waktu terakhir diubah tiap catatan (kunci: id transaksi / nama komoditas), untuk sinkronisasi server.
@@ -29,7 +29,7 @@ class Penyimpanan {
   final Database _db;
 
   /// Komoditas awal saat aplikasi pertama kali dipasang.
-  static const _komoditasAwal = ['Sawi', 'Bayam', 'Kangkung', 'Selada', 'Daun Bawang'];
+  static const komoditasAwal = ['Sawi', 'Bayam', 'Kangkung', 'Selada', 'Daun Bawang'];
 
   /// Membuka database aplikasi; [lokasi] diisi saat test (mis. [inMemoryDatabasePath]).
   static Future<Penyimpanan> buka({String? lokasi, DatabaseFactory? factory}) async {
@@ -100,9 +100,25 @@ class Penyimpanan {
         )''')
       ..execute('CREATE TABLE pengaturan (kunci TEXT PRIMARY KEY, nilai TEXT NOT NULL)')
       ..execute('CREATE TABLE notif_dibaca (id TEXT PRIMARY KEY)');
-    for (final nama in _komoditasAwal) {
+    _isiKomoditasAwal(b);
+    await b.commit(noResult: true);
+  }
+
+  static void _isiKomoditasAwal(Batch b) {
+    for (final nama in komoditasAwal) {
       b.insert('komoditas', {'nama': nama, 'aktif': 1, 'satuan': const Komoditas(nama: '').satuan});
     }
+  }
+
+  /// Menghapus semua catatan dan komoditas (kembali ke komoditas awal), mis. saat akun lain masuk di HP ini.
+  /// Akun, pengaturan tampilan, dan pengaturan lain tetap.
+  Future<void> kosongkanData() async {
+    final b = _db.batch()
+      ..delete('pembayaran')
+      ..delete('transaksi')
+      ..delete('komoditas')
+      ..delete('notif_dibaca');
+    _isiKomoditasAwal(b);
     await b.commit(noResult: true);
   }
 

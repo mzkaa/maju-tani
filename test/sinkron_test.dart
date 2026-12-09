@@ -8,13 +8,18 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show SupabaseClient;
 
 /// Server tiruan di memori: menyimpan baris beserta waktu diubahnya, seperti tabel Supabase.
+/// Data tiap akun terpisah (seperti RLS `owner_id`); sebelum ada yang masuk, yang dipakai data 'pemilik'.
 class _ServerPalsu extends Server {
   _ServerPalsu() : super(SupabaseClient('http://localhost', 'kunci-tes'));
 
-  final transaksi = <String, Berwaktu<Transaksi>>{};
-  final komoditas = <String, Berwaktu<Komoditas>>{};
+  final _transaksi = <String, Map<String, Berwaktu<Transaksi>>>{};
+  final _komoditas = <String, Map<String, Berwaktu<Komoditas>>>{};
+  Map<String, Berwaktu<Transaksi>> get transaksi => dataTransaksi(pengguna);
+  Map<String, Berwaktu<Komoditas>> get komoditas => _komoditas.putIfAbsent(pengguna, () => {});
+  Map<String, Berwaktu<Transaksi>> dataTransaksi(String akun) => _transaksi.putIfAbsent(akun, () => {});
   final gantiNama = <(String, String)>[];
-  var akun = <String, String>{'pemilik': 'panen2026'};
+  var akun = <String, String>{'pemilik': 'panen2026', 'kedua': 'kebun2026'};
+  var pengguna = 'pemilik';
   var online = true;
   var masukServer = false;
 
@@ -26,6 +31,7 @@ class _ServerPalsu extends Server {
     if (!online) return HasilMasuk.gagalTerhubung;
     if (akun[nama] != sandi) return HasilMasuk.salah;
     masukServer = true;
+    pengguna = nama;
     return HasilMasuk.berhasil;
   }
 
@@ -92,10 +98,11 @@ void main() {
     expect(await store.masuk('Pemilik', 'panen2026'), isNull);
     expect(store.namaPengguna, 'pemilik');
     store.keluar();
-    expect(server.masukServer, isFalse);
 
+    // Masuk lagi menunggu keluar selesai (sesi server sudah ditutup).
     server.online = false;
     expect(await store.masuk('pemilik', 'panen2026'), isNull);
+    expect(server.masukServer, isFalse);
   });
 
   test('HP baru mengambil data server; komoditas bawaan HP diganti versi server', () async {
@@ -145,6 +152,32 @@ void main() {
     await store.sinkronkan();
     expect(store.cariTransaksi(id)!.hargaPerKg, 3000);
     expect(server.transaksi[id]!.data.hargaPerKg, 3000);
+  });
+
+  test('Akun lain masuk di HP yang sama: data akun lama terkirim dulu, lalu HP memakai data akun baru', () async {
+    server.dataTransaksi('kedua')['t-kedua'] = (data: catatan('t-kedua', berat: 30), diubah: DateTime(2026, 11, 1));
+
+    final store = await buka();
+    expect(await store.masuk('pemilik', 'panen2026'), isNull);
+    await store.sinkronkan();
+    store.ubahDraft((d) {
+      d.komoditas = 'Sawi';
+      d.beratKg = 40;
+    });
+    final idPemilik = store.simpanPanen();
+    store.keluar(); // langsung keluar, sebelum jeda sinkronisasi 2 detik
+
+    expect(await store.masuk('kedua', 'kebun2026'), isNull);
+    await store.sinkronkan();
+    await store.selesaiMenyimpan;
+
+    // Catatan akun lama sudah terkirim ke akunnya sendiri, bukan ke akun baru.
+    expect(server.dataTransaksi('pemilik').keys, contains(idPemilik));
+    expect(server.dataTransaksi('kedua').keys, ['t-kedua']);
+    // HP kini hanya berisi data akun baru, juga setelah dibuka ulang.
+    expect(store.transaksi.map((t) => t.id), ['t-kedua']);
+    expect((await buka()).transaksi.map((t) => t.id), ['t-kedua']);
+    expect(store.namaPengguna, 'kedua');
   });
 
   test('Ganti nama komoditas dikirim ke server, juga setelah aplikasi dibuka ulang', () async {

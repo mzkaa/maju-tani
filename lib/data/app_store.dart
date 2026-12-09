@@ -124,7 +124,8 @@ class AppStore extends ChangeNotifier {
   String get namaPemilik => dataContoh ? SampleData.namaPemilik : (_namaPengguna ?? '');
 
   // ---------------------------------------------------------------------------
-  // Akun (M01, M15, M23). Satu akun pemilik per HP.
+  // Akun (M01, M15, M23). Satu akun masuk pada satu waktu; dengan server boleh banyak akun
+  // (masing-masing datanya sendiri), dan data di HP ikut akun yang terakhir masuk.
 
   static const _kunciSesi = 'sesi_masuk';
 
@@ -152,9 +153,11 @@ class AppStore extends ChangeNotifier {
     final n = _rapikan(nama);
     final server = _server;
     if (server != null) {
+      await _keluarBerjalan;
       final galat = await server.daftar(n, sandi);
       if (galat != null) return galat;
       if (await server.masuk(n, sandi) != HasilMasuk.berhasil) return 'Akun dibuat, tapi gagal masuk. Coba Masuk lagi.';
+      await _kosongkanBilaGantiAkun(n);
     }
     await _simpanSandi(sandi, namaPengguna: n);
     _aturSesi(true);
@@ -168,8 +171,10 @@ class AppStore extends ChangeNotifier {
     final n = _rapikan(nama);
     final server = _server;
     if (server != null) {
+      await _keluarBerjalan;
       switch (await server.masuk(n, sandi)) {
         case HasilMasuk.berhasil:
+          await _kosongkanBilaGantiAkun(n);
           // Disimpan juga di HP supaya tetap bisa masuk saat tidak ada internet.
           if (n != _namaPengguna || !await _sandiCocok(sandi)) await _simpanSandi(sandi, namaPengguna: n);
           _aturSesi(true);
@@ -188,10 +193,44 @@ class AppStore extends ChangeNotifier {
     return null;
   }
 
+  /// Dengan server, data dikirim dulu (bila ada internet) sebelum sesi server ditutup,
+  /// karena akun lain yang masuk berikutnya akan mengosongkan data di HP ini.
   void keluar() {
     _aturSesi(false);
     final server = _server;
-    if (server != null) unawaited(server.keluar());
+    if (server == null) return;
+    _jedaSinkron?.cancel();
+    _keluarBerjalan = () async {
+      await _sinkronBerjalan;
+      await _sinkronSekali(walauKeluar: true);
+      await server.keluar();
+    }();
+  }
+
+  /// Selesai saat data terakhir terkirim dan sesi server ditutup; ditunggu sebelum masuk lagi
+  /// supaya data akun lama tidak terkirim lewat sesi akun baru.
+  Future<void> _keluarBerjalan = Future.value();
+
+  /// Akun lain masuk di HP ini: catatan akun sebelumnya dihapus dari HP supaya tidak ikut
+  /// terkirim ke akun baru. Data akun baru lalu diunduh dari server lewat [sinkronkan].
+  Future<void> _kosongkanBilaGantiAkun(String nama) async {
+    if (_namaPengguna == null || _namaPengguna == nama) return;
+    _jedaSinkron?.cancel();
+    await _sinkronBerjalan;
+    _transaksi.clear();
+    _komoditas
+      ..clear()
+      ..addAll([for (final n in Penyimpanan.komoditasAwal) Komoditas(nama: n)]);
+    _notifDibaca.clear();
+    _gantiNamaTertunda.clear();
+    _draft = null;
+    _versiLokal++;
+    _tulis((db) async {
+      await db.kosongkanData();
+      await db.hapusPengaturan(_kunciGantiNama);
+    });
+    await selesaiMenyimpan;
+    notifyListeners();
   }
 
   /// Mengembalikan pesan galat, atau null bila berhasil. Dengan server perlu internet.
@@ -544,10 +583,11 @@ class AppStore extends ChangeNotifier {
     }().whenComplete(() => _sinkronBerjalan = null);
   }
 
-  Future<void> _sinkronSekali() async {
+  /// [walauKeluar]: sinkronisasi terakhir saat [keluar], sesudah sesi di HP ditutup.
+  Future<void> _sinkronSekali({bool walauKeluar = false}) async {
     final server = _server;
     final db = _db;
-    if (server == null || db == null || !_sudahMasuk || !server.sudahMasuk) return;
+    if (server == null || db == null || !(_sudahMasuk || walauKeluar) || !server.sudahMasuk) return;
     try {
       while (_gantiNamaTertunda.isNotEmpty) {
         final (lama, baru) = _gantiNamaTertunda.first;
