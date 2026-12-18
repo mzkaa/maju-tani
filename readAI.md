@@ -453,13 +453,14 @@ Catatan terbaru di atas.
   (`bilah_tombol.dart`, putih 92%) tidak lagi memakai `BackdropFilter`, sehingga tidak ada `BackdropFilter` sama sekali di aplikasi. `performa_test.dart`
   kini menjaga "tanpa blur latar". Build web WebAssembly (`flutter build web --release --wasm`) dicoba di lokal dan termuat normal, belum diukur di HP
   dan di-deploy ke Vercel pada hari yang sama (situs memuat `main.dart.wasm` + `skwasm.wasm`; browser tanpa WasmGC memakai cadangan `main.dart.js`).
-  Ditambah `vercel.json` di akar repo untuk deploy otomatis dari GitHub (memasang Flutter 3.47.5, `flutter build web --release --wasm`, keluaran
-  `build/web`; butuh env `SUPABASE_URL` dan `SUPABASE_ANON_KEY` di proyek Vercel). **Belum terpakai**: proyek Vercel belum tersambung ke GitHub dan
-  build Flutter di server Vercel belum pernah dicoba; deploy yang berjalan masih manual (`npx vercel deploy --prod --yes` dari `build/web`).
+  `vercel.json` di akar repo memasang Flutter 3.47.5, menjalankan `flutter build web --release --wasm` dengan `--dart-define` dari env Vercel, dan
+  mengambil `build/web` sebagai keluaran. Push ke `main` seharusnya membangun dan men-deploy ulang otomatis (diimpor dari GitHub; push berikutnya
+  belum diuji).
 
-- **18 Des 2026**: **PWA di-deploy ke Vercel** (akun `dendiaja`, proyek `mitra-maju-tani`): https://mitra-maju-tani.vercel.app, dengan
-  `npx vercel deploy --prod --yes` dari `build/web` (hasil `flutter build web --release --dart-define-from-file=.env`). Pembaruan = build ulang lalu
-  deploy ulang. Proyek Supabase `mitra-maju-tani` sempat **paused** (paket gratis menjeda proyek tak terpakai; DNS server tak ditemukan dan
+- **18 Des 2026**: **PWA tayang di Vercel milik pemilik** (tim `hei`, proyek `maju-tani`): https://maju-tani.vercel.app. Proyek ini diimpor langsung
+  dari repo GitHub `mzkaa/maju-tani` (cabang `main`) dan dibangun di server Vercel memakai `vercel.json`; env `SUPABASE_URL` dan `SUPABASE_ANON_KEY`
+  diisi pemilik di dashboard Vercel. Build pertama berhasil dan situs memuat layar Masuk. Deploy sebelumnya di akun Vercel lain
+  (`mitra-maju-tani.vercel.app`) tidak dipakai lagi. Proyek Supabase `mitra-maju-tani` sempat **paused** (paket gratis menjeda proyek tak terpakai; DNS server tak ditemukan dan
   aplikasi menampilkan "Tidak tersambung ke internet"); dipulihkan lewat **Resume project** di dashboard. Akun server berasal dari "Buat akun"
   (akun lokal di simulator tidak otomatis ada di server).
 
