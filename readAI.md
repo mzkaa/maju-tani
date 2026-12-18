@@ -452,7 +452,10 @@ Catatan terbaru di atas.
 - **18 Des 2026**: **Blur latar dihapus total** untuk meringankan HP: pil nav bawah (`nav_bawah.dart`, putih 90%) dan bilah tombol bawah
   (`bilah_tombol.dart`, putih 92%) tidak lagi memakai `BackdropFilter`, sehingga tidak ada `BackdropFilter` sama sekali di aplikasi. `performa_test.dart`
   kini menjaga "tanpa blur latar". Build web WebAssembly (`flutter build web --release --wasm`) dicoba di lokal dan termuat normal, belum diukur di HP
-  dan belum di-deploy.
+  dan di-deploy ke Vercel pada hari yang sama (situs memuat `main.dart.wasm` + `skwasm.wasm`; browser tanpa WasmGC memakai cadangan `main.dart.js`).
+  Ditambah `vercel.json` di akar repo untuk deploy otomatis dari GitHub (memasang Flutter 3.47.5, `flutter build web --release --wasm`, keluaran
+  `build/web`; butuh env `SUPABASE_URL` dan `SUPABASE_ANON_KEY` di proyek Vercel). **Belum terpakai**: proyek Vercel belum tersambung ke GitHub dan
+  build Flutter di server Vercel belum pernah dicoba; deploy yang berjalan masih manual (`npx vercel deploy --prod --yes` dari `build/web`).
 
 - **18 Des 2026**: **PWA di-deploy ke Vercel** (akun `dendiaja`, proyek `mitra-maju-tani`): https://mitra-maju-tani.vercel.app, dengan
   `npx vercel deploy --prod --yes` dari `build/web` (hasil `flutter build web --release --dart-define-from-file=.env`). Pembaruan = build ulang lalu

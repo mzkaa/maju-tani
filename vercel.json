@@ -1,0 +1,6 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "installCommand": "[ -d \"$HOME/flutter\" ] || git clone https://github.com/flutter/flutter.git --depth 1 -b 3.47.5 \"$HOME/flutter\"",
+  "buildCommand": "\"$HOME/flutter/bin/flutter\" build web --release --wasm --dart-define=SUPABASE_URL=\"$SUPABASE_URL\" --dart-define=SUPABASE_ANON_KEY=\"$SUPABASE_ANON_KEY\"",
+  "outputDirectory": "build/web"
+}
