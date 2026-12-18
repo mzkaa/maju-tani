@@ -10,6 +10,7 @@ import 'database.dart';
 import 'dokumen.dart';
 import 'format.dart';
 import 'kata_sandi.dart';
+import 'piutang.dart';
 import 'prakiraan.dart';
 import 'server.dart';
 
@@ -289,6 +290,50 @@ class AppStore extends ChangeNotifier {
     return null;
   }
 
+  /// Satu pengambilan beserta panen asalnya; null bila tidak ada.
+  Tagihan? cariPengambilan(String id) {
+    for (final t in _transaksi) {
+      final a = t.cariPengambilan(id);
+      if (a != null) return Tagihan(panen: t, ambil: a);
+    }
+    return null;
+  }
+
+  /// Nama pengepul yang pernah dicatat (satu per nama), yang terbaru dulu.
+  List<String> get namaPengepul {
+    final semua = [
+      for (final t in _transaksi)
+        for (final a in t.pengambilan)
+          if ((a.pengepul ?? '').trim().isNotEmpty) a,
+    ]..sort((a, b) => b.tanggal.compareTo(a.tanggal));
+    final lihat = <String>{};
+    return [
+      for (final a in semua)
+        if (lihat.add(Piutang.kunci(a.pengepul))) a.pengepul!.trim(),
+    ];
+  }
+
+  // ---------------------------------------------------------------------------
+  // Stok: panen yang belum diambil pengepul
+
+  /// Total sisa stok semua sayur (kg).
+  int get stokTotalKg => _transaksi.fold(0, (s, t) => s + math.max(0, t.stokKg));
+
+  /// Panen yang masih punya stok; yang paling lama dipanen di atas (sebaiknya diambil dulu).
+  List<Transaksi> get panenBerstok => [
+    for (final t in _transaksi)
+      if (t.stokKg > 0) t,
+  ]..sort((a, b) => a.tanggalPanen.compareTo(b.tanggalPanen));
+
+  /// Sisa stok per sayur, terbanyak dulu.
+  List<({String nama, int kg})> get stokPerSayur {
+    final kg = <String, int>{};
+    for (final t in panenBerstok) {
+      kg[t.komoditas] = (kg[t.komoditas] ?? 0) + t.stokKg;
+    }
+    return [for (final e in kg.entries) (nama: e.key, kg: e.value)]..sort((a, b) => b.kg.compareTo(a.kg));
+  }
+
   bool _dalamPeriode(DateTime d) => !d.isBefore(periodeAwal) && !d.isAfter(hariIni.add(const Duration(days: 1)));
 
   // ---------------------------------------------------------------------------
@@ -306,9 +351,11 @@ class AppStore extends ChangeNotifier {
   double get persenSudahMasuk {
     var total = 0, dibayar = 0;
     for (final t in _transaksi) {
-      if (!t.sudahDijual || (!_dalamPeriode(t.tanggalJual!) && t.sisaTagihan <= 0)) continue;
-      total += t.totalPenjualan;
-      dibayar += t.totalDibayar;
+      for (final a in t.pengambilan) {
+        if (!_dalamPeriode(a.tanggal) && a.sisa <= 0) continue;
+        total += a.total;
+        dibayar += a.totalDibayar;
+      }
     }
     return total == 0 ? 0 : (dibayar / total).clamp(0, 1);
   }
@@ -320,6 +367,12 @@ class AppStore extends ChangeNotifier {
 
   int get jumlahBelumLunas =>
       jumlahStatus(StatusTransaksi.menungguPembayaran) + jumlahStatus(StatusTransaksi.dibayarSebagian);
+
+  /// Utang pengepul (M32): catatan belum lunas dikelompokkan per pembeli, sisa terbesar dulu.
+  List<PiutangPengepul> get piutangPengepul => Piutang.hitung(_transaksi);
+
+  /// Satu pengepul menurut [PiutangPengepul.kunci]; null bila sudah lunas semua.
+  PiutangPengepul? piutangDari(String kunci) => piutangPengepul.where((p) => p.kunci == kunci).firstOrNull;
 
   /// Urutan tampil: belum dijual, belum dibayar, dibayar sebagian, lalu lunas; terbaru dulu.
   int _urutan(Transaksi a, Transaksi b) {
@@ -417,20 +470,50 @@ class AppStore extends ChangeNotifier {
     _berubah();
   }
 
-  /// M09: status berubah menjadi Menunggu Pembayaran.
-  void lengkapiPenjualan(String id, {required DateTime tanggal, required int beratKg, required int hargaPerKg}) =>
-      _ganti(id, (t) => t.copyWith(tanggalJual: _waktu(tanggal), beratTerjualKg: beratKg, hargaPerKg: hargaPerKg));
+  /// M09: pengepul mengambil [beratKg] dari stok panen [id]; menjadi tagihan baru (Menunggu Pembayaran).
+  /// Mengembalikan id pengambilan, atau null bila panen tidak ada atau beratnya melebihi stok.
+  String? catatPengambilan(
+    String id, {
+    String? pengepul,
+    required DateTime tanggal,
+    required int beratKg,
+    required int hargaPerKg,
+  }) {
+    final t = cariTransaksi(id);
+    if (t == null || beratKg <= 0 || beratKg > t.stokKg) return null;
+    final nama = (pengepul ?? '').trim();
+    final baru = Pengambilan(
+      id: 'a${DateTime.now().microsecondsSinceEpoch}',
+      pengepul: nama.isEmpty ? null : nama,
+      tanggal: _waktu(tanggal),
+      beratKg: beratKg,
+      hargaPerKg: hargaPerKg,
+    );
+    _ganti(id, (t) => t.copyWith(pengambilan: [...t.pengambilan, baru]));
+    return baru.id;
+  }
 
-  /// M10: menambah satu pembayaran (cicilan atau pelunasan).
-  void catatPembayaran(String id, {required DateTime tanggal, required int jumlah}) => _ganti(
-    id,
-    (t) => t.copyWith(
-      pembayaran: [
-        ...t.pembayaran,
-        Pembayaran(tanggal: _waktu(tanggal), jumlah: jumlah),
-      ],
-    ),
-  );
+  /// M10: menambah satu pembayaran (cicilan atau pelunasan) pada pengambilan [pengambilanId].
+  void catatPembayaran(String pengambilanId, {required DateTime tanggal, required int jumlah}) {
+    final t = cariPengambilan(pengambilanId)?.panen;
+    if (t == null) return;
+    _ganti(
+      t.id,
+      (t) => t.copyWith(
+        pengambilan: [
+          for (final a in t.pengambilan)
+            a.id == pengambilanId
+                ? a.copyWith(
+                    pembayaran: [
+                      ...a.pembayaran,
+                      Pembayaran(tanggal: _waktu(tanggal), jumlah: jumlah),
+                    ],
+                  )
+                : a,
+        ],
+      ),
+    );
+  }
 
   /// Rekap catatan yang dipanen antara [awal] dan [akhir] (termasuk).
   Ringkasan ringkasan(DateTime awal, DateTime akhir) {
@@ -464,26 +547,13 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// M18: mengubah data panen & penjualan. [pembeli] null = dikosongkan.
+  /// M18: mengubah data panen dan pengambilannya. [pengambilan] = daftar lengkap setelah diubah.
   void ubahTransaksi(
     String id, {
     required DateTime tanggalPanen,
     required int beratPanenKg,
-    required String? pembeli,
-    DateTime? tanggalJual,
-    int? beratTerjualKg,
-    int? hargaPerKg,
-  }) => _ganti(
-    id,
-    (t) => t.copyWith(
-      tanggalPanen: tanggalPanen,
-      beratPanenKg: beratPanenKg,
-      pembeli: () => pembeli,
-      tanggalJual: tanggalJual,
-      beratTerjualKg: beratTerjualKg,
-      hargaPerKg: hargaPerKg,
-    ),
-  );
+    required List<Pengambilan> pengambilan,
+  }) => _ganti(id, (t) => t.copyWith(tanggalPanen: tanggalPanen, beratPanenKg: beratPanenKg, pengambilan: pengambilan));
 
   // ---------------------------------------------------------------------------
   // Notifikasi (M16)
@@ -494,35 +564,40 @@ class AppStore extends ChangeNotifier {
   List<Notifikasi> get notifikasi {
     int hari(DateTime d) => DateUtils.dateOnly(hariIni).difference(DateUtils.dateOnly(d)).inDays;
     final hasil = <Notifikasi>[
-      for (final t in perluDiurus)
+      for (final t in perluDiurus) ...[
         if (t.status == StatusTransaksi.menungguPenjualan)
           Notifikasi(
             id: 'jual-${t.id}',
             jenis: JenisNotifikasi.belumDijual,
-            judul: '${t.komoditas} ${t.beratPanenKg} kg belum ada harga jual',
-            keterangan: 'Tekan untuk lengkapi penjualan · ${hari(t.tanggalPanen)} hari lalu',
-            transaksiId: t.id,
-          )
-        else if (t.status == StatusTransaksi.menungguPembayaran)
-          Notifikasi(
-            id: 'bayar-${t.id}',
-            jenis: JenisNotifikasi.belumDibayar,
-            judul: '${t.komoditas} ${Format.rupiah(t.totalPenjualan)} belum dibayar',
-            keterangan: '${t.pembeli ?? '-'} · sudah ${hari(t.tanggalJual ?? t.tanggalPanen)} hari',
+            judul: '${t.komoditas} ${t.beratPanenKg} kg belum ada yang ambil',
+            keterangan: 'Tekan untuk catat pengambilan · ${hari(t.tanggalPanen)} hari lalu',
             transaksiId: t.id,
           ),
-      for (final t in _transaksi)
-        for (final (i, p) in t.pembayaran.indexed)
-          if (hari(p.tanggal) <= 3)
+        for (final a in t.pengambilan)
+          if (a.status == StatusTransaksi.menungguPembayaran)
             Notifikasi(
-              id: 'masuk-${t.id}-$i',
-              jenis: JenisNotifikasi.pembayaranMasuk,
-              judul: 'Pembayaran ${t.komoditas} masuk',
-              keterangan:
-                  '${Format.rupiah(p.jumlah)} dari ${t.pembeli ?? '-'} · ${Format.tanggalPendekTanpaNol(p.tanggal)}',
+              id: 'bayar-${a.id}',
+              jenis: JenisNotifikasi.belumDibayar,
+              judul: '${t.komoditas} ${Format.rupiah(a.sisa)} belum dibayar',
+              keterangan: '${a.pengepul ?? '-'} · sudah ${hari(a.tanggal)} hari',
               transaksiId: t.id,
-              dibacaAwal: true,
+              pengambilanId: a.id,
             ),
+      ],
+      for (final t in _transaksi)
+        for (final a in t.pengambilan)
+          for (final p in a.pembayaran)
+            if (hari(p.tanggal) <= 3)
+              Notifikasi(
+                id: 'masuk-${t.id}-${t.pembayaran.indexOf(p)}',
+                jenis: JenisNotifikasi.pembayaranMasuk,
+                judul: 'Pembayaran ${t.komoditas} masuk',
+                keterangan:
+                    '${Format.rupiah(p.jumlah)} dari ${a.pengepul ?? '-'} · ${Format.tanggalPendekTanpaNol(p.tanggal)}',
+                transaksiId: t.id,
+                pengambilanId: a.id,
+                dibacaAwal: true,
+              ),
     ];
     return [for (final n in hasil) n.denganDibaca(n.dibacaAwal || _notifDibaca.contains(n.id))];
   }
@@ -769,7 +844,6 @@ class AppStore extends ChangeNotifier {
     komoditas: komoditasAktif.firstOrNull?.nama ?? '',
     tanggal: hariIni,
     beratKg: dataContoh ? SampleData.contohBeratPanen : null,
-    pengepul: dataContoh ? SampleData.contohPengepul : '',
   );
 
   /// Sayur di draft masih ada di daftar komoditas aktif (bisa berubah bila komoditas diganti/dinonaktifkan).
@@ -783,7 +857,7 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Menyimpan draft sebagai catatan baru (status Menunggu Penjualan); mengembalikan id-nya.
+  /// Menyimpan draft sebagai panen baru yang masuk stok; mengembalikan id-nya.
   String simpanPanen() {
     final d = draftPanen;
     final angka = _transaksi.map((t) => int.tryParse(t.nomor.substring(3)) ?? 0).fold(0, math.max) + 1;
@@ -796,7 +870,6 @@ class AppStore extends ChangeNotifier {
         komoditas: d.komoditas,
         tanggalPanen: DateTime(d.tanggal.year, d.tanggal.month, d.tanggal.day, hariIni.hour, hariIni.minute),
         beratPanenKg: d.beratKg ?? 0,
-        pembeli: d.pengepul.trim().isEmpty ? null : d.pengepul.trim(),
       ),
     );
     _draft = null;

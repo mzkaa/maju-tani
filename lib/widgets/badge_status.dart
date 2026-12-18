@@ -8,7 +8,7 @@ import 'app_icon.dart';
 /// Tampilan tiap status transaksi (komponen "Badge Status V2" di Figma).
 extension TampilanStatus on StatusTransaksi {
   String get label => switch (this) {
-    StatusTransaksi.menungguPenjualan => 'Menunggu Penjualan',
+    StatusTransaksi.menungguPenjualan => 'Di Stok',
     StatusTransaksi.menungguPembayaran => 'Menunggu Pembayaran',
     StatusTransaksi.dibayarSebagian => 'Dibayar Sebagian',
     StatusTransaksi.lunas => 'Lunas',

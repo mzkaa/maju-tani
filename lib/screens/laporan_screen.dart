@@ -125,11 +125,56 @@ class LaporanScreen extends StatelessWidget {
                       ),
                     ],
                   ),
+                  const SizedBox(height: 16),
+                  const _KartuPiutang(),
                 ],
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Pintu masuk ke Piutang Pengepul (M32): total yang belum dibayar dan jumlah pengepulnya.
+class _KartuPiutang extends StatelessWidget {
+  const _KartuPiutang();
+
+  @override
+  Widget build(BuildContext context) {
+    final daftar = context.watch<AppStore>().piutangPengepul;
+    final total = daftar.fold(0, (s, p) => s + p.totalSisa);
+    final isi = daftar.isEmpty
+        ? 'Semua pengepul sudah lunas'
+        : '${Format.rupiah(total)} dari ${daftar.length} pengepul';
+    return KotakKaca(
+      radius: 18,
+      padding: const EdgeInsets.fromLTRB(12, 12, 10, 12),
+      onTap: () => context.push(Rute.piutang),
+      label: 'Piutang Pengepul, $isi',
+      child: Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: AppColors.oranyeLatar, borderRadius: BorderRadius.circular(14)),
+            child: const AppIcon(Ikon.wallet, size: 22, color: AppColors.oranyeIkon),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Piutang Pengepul', style: AppText.gaya(16, FontWeight.w800, AppColors.teksUtama)),
+                const SizedBox(height: 2),
+                Text(isi, style: AppText.gaya(14, FontWeight.w500, AppColors.teksKedua)),
+              ],
+            ),
+          ),
+          const AppIcon(Ikon.chevronRight, size: 20, color: AppColors.teksKedua),
+        ],
       ),
     );
   }

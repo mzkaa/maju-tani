@@ -17,6 +17,8 @@ import 'screens/laporan_screen.dart';
 import 'screens/masuk_screen.dart';
 import 'screens/notifikasi_cari_screens.dart';
 import 'screens/penjualan_pembayaran_screens.dart';
+import 'screens/piutang_screens.dart';
+import 'screens/stok_screens.dart';
 import 'screens/prakiraan_screen.dart';
 import 'screens/riwayat_screen.dart';
 import 'screens/splash_screen.dart';
@@ -28,8 +30,8 @@ abstract final class Rute {
   /// Layar tujuan saat sebuah catatan diketuk, sesuai prototype:
   /// belum dijual → M09, belum dibayar → M10, selain itu → M04.
   static String tindakan(Transaksi t) => switch (t.status) {
-    StatusTransaksi.menungguPenjualan => lengkapiPenjualan(t.id),
-    StatusTransaksi.menungguPembayaran => catatPembayaran(t.id),
+    StatusTransaksi.menungguPenjualan => catatPengambilan(t.id),
+    StatusTransaksi.menungguPembayaran => catatPembayaran(t.pengambilan.firstWhere((a) => a.sisa > 0).id),
     _ => detail(t.id),
   };
 
@@ -45,8 +47,12 @@ abstract final class Rute {
   static const catatPanenBerat = '/catat-panen/berat'; // M06
   static const catatPanenPeriksa = '/catat-panen/periksa'; // M07
   static String catatPanenBerhasil(String id) => '/catat-panen/berhasil/$id'; // M08
-  static String lengkapiPenjualan(String id) => '/penjualan/$id'; // M09
+  /// [id] = id panen (stok yang diambil pengepul).
+  static String catatPengambilan(String id) => '/pengambilan/$id'; // M09
+
+  /// [id] = id pengambilan.
   static String catatPembayaran(String id) => '/pembayaran/$id'; // M10
+  static const stok = '/stok'; // M33
   static const laporan = '/laporan'; // M11
   static const komoditas = '/komoditas'; // M12
   static const tambahKomoditas = '/komoditas/tambah'; // M13
@@ -72,6 +78,10 @@ abstract final class Rute {
   static String notaPembayaran(String id) => '/pembayaran/$id/nota'; // M28
   static const filterKomoditas = '/komoditas/filter'; // M29
   static const pengaturan = '/akun/pengaturan'; // M30
+  static const piutang = '/piutang'; // M32
+
+  /// Rincian utang satu pengepul; [kunci] = `PiutangPengepul.kunci`.
+  static String piutangPengepul(String kunci) => '/piutang/pengepul?nama=${Uri.encodeQueryComponent(kunci)}';
 }
 
 /// Durasi transisi dari prototype Figma (semua EASE OUT).
@@ -173,7 +183,8 @@ GoRouter buatRouter({String awal = Rute.splash}) => GoRouter(
     _layar(Rute.catatPanenBerat, (_) => const BeratTanggalScreen()),
     _layar(Rute.catatPanenPeriksa, (_) => const PeriksaPanenScreen()),
     _layar('/catat-panen/berhasil/:id', (s) => PanenTersimpanScreen(id: s.pathParameters['id']!)),
-    _layar('/penjualan/:id', (s) => LengkapiPenjualanScreen(id: s.pathParameters['id']!)),
+    _layar('/pengambilan/:id', (s) => CatatPengambilanScreen(id: s.pathParameters['id']!)),
+    _layar(Rute.stok, (_) => const StokScreen()),
     _layar('/pembayaran/:id', (s) => CatatPembayaranScreen(id: s.pathParameters['id']!)),
     _tab(Rute.laporan, (_) => const LaporanScreen()),
     _tab(Rute.komoditas, (_) => const DataKomoditasScreen()),
@@ -196,5 +207,7 @@ GoRouter buatRouter({String awal = Rute.splash}) => GoRouter(
     _layar('/pembayaran/:id/nota', (s) => NotaPembayaranScreen(id: s.pathParameters['id']!)),
     _layar(Rute.filterKomoditas, (_) => const FilterKomoditasScreen()),
     _layar(Rute.pengaturan, (_) => const PengaturanScreen()),
+    _layar(Rute.piutang, (_) => const PiutangScreen()),
+    _layar('/piutang/pengepul', (s) => PiutangPengepulScreen(kunci: s.uri.queryParameters['nama'] ?? '')),
   ],
 );

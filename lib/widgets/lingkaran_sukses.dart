@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -210,24 +209,22 @@ class _LayarBerhasilState extends State<_LayarBerhasil> {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: _tutup,
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-          child: ColoredBox(
-            color: const Color(0xD9EEF7F1), // hijau sangat muda 85%
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 32),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const LingkaranSukses(),
-                    const SizedBox(height: 16),
-                    Semantics(
-                      liveRegion: true,
-                      child: Text(widget.judul, style: AppText.judulSukses, textAlign: TextAlign.center),
-                    ),
-                  ],
-                ),
+        // Tanpa BackdropFilter: di bawah warna 85% blurnya nyaris tak terlihat dan layar penuh mahal digambar.
+        child: ColoredBox(
+          color: const Color(0xD9EEF7F1), // hijau sangat muda 85%
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 32),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const LingkaranSukses(),
+                  const SizedBox(height: 16),
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(widget.judul, style: AppText.judulSukses, textAlign: TextAlign.center),
+                  ),
+                ],
               ),
             ),
           ),

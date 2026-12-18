@@ -4,7 +4,7 @@
 > isi aplikasi, cara kerjanya, lingkungan kerja, masalah yang pernah muncul, dan status terakhir.
 > Panduan pemasangan untuk manusia ada di `README.md`.
 >
-> **Terakhir diperbarui:** 9 Desember 2026
+> **Terakhir diperbarui:** 18 Desember 2026
 >
 > Untuk AI yang membaca: semua isi di sini sudah dicek dengan kode. Yang belum ada di kode ditulis di
 > bagian "Belum tersedia" atau "Keterbatasan", jangan dianggap sebagai fitur.
@@ -46,7 +46,7 @@
 
 **Masalah yang diselesaikan:** pemilik usaha menjual sayur lewat pengepul. Harga jual baru diketahui setelah
 pengepul menjual ke pasar, dan pembayaran sering dicicil. Aplikasi mencatat alur
-**panen → penjualan → pembayaran**, merekap penjualan per periode dan per sayur, lalu mengolah riwayat harga
+**panen (masuk stok) → pengambilan oleh pengepul → pembayaran**, merekap penjualan per periode dan per sayur, lalu mengolah riwayat harga
 menjadi **prakiraan harga bulan depan**.
 
 **Pengguna:** pemilik usaha; dengan server boleh banyak akun (data terpisah per akun), satu akun masuk per perangkat. Antarmuka berbahasa Indonesia, huruf besar, alur langkah demi langkah.
@@ -91,24 +91,25 @@ menjadi **prakiraan harga bulan depan**.
 | Lokasi | Isi |
 |---|---|
 | `lib/main.dart` | Buka database, jalankan aplikasi, terapkan ukuran huruf/tampilan dari Pengaturan |
-| `lib/router.dart` | Semua rute (kode M00–M30 = nama frame Figma), transisi, penjaga login |
+| `lib/router.dart` | Semua rute (kode M00–M33; M00–M31 = nama frame Figma, M32 dan M33 belum ada di Figma), transisi, penjaga login |
 | `lib/data/app_store.dart` | Sumber data: akun, ringkasan Beranda/Laporan, penjualan/pembayaran, notifikasi, pengaturan, komoditas, draft panen |
-| `lib/data/database.dart` | Skema SQLite (versi 3) dan baca/tulis |
+| `lib/data/database.dart` | Skema SQLite (versi 4) dan baca/tulis |
 | `lib/data/server.dart` | Server Supabase: masuk/daftar/ubah sandi/keluar, unduh & unggah data, ganti nama komoditas |
 | `supabase/schema.sql` | SQL tabel `komoditas` & `transaksi` + RLS + grant di Supabase (sudah dijalankan 30 Nov 2026) |
 | `supabase/banyak_akun.sql` | SQL yang membuka batas satu akun di `owner_profiles` (sudah dijalankan 9 Des 2026) |
 | `supabase/functions/register-owner/index.ts` | Salinan kode Edge Function `register-owner` yang ter-deploy (banyak akun, nama unik) |
 | `lib/widgets/kartu_prakiraan.dart` | `KartuPrakiraanUtama` (kartu hijau besar, Beranda & M31) dan `KartuPrakiraan` (rincian metode/keandalan, M19 & M31) |
+| `lib/data/piutang.dart` | Hitungan piutang pengepul (`Piutang.hitung`, `PiutangPengepul`), dipakai `AppStore.piutangPengepul` |
 | `lib/data/prakiraan.dart` | Prakiraan bulanan (3 metode + uji mundur MAPE), dipakai untuk harga dan berat panen |
 | `lib/data/dokumen.dart` | Laporan PDF/Excel dan nota pembayaran |
 | `lib/data/kata_sandi.dart` | Hash dan pemeriksaan kata sandi |
 | `lib/data/format.dart` | Format rupiah dan tanggal |
 | `lib/data/sample_data.dart` | Data contoh untuk test & pratinjau (tanggal tetap 5 Nov 2026) |
-| `lib/models/` | `Transaksi`, `Pembayaran`, `Komoditas`, `Notifikasi`, `DraftPanen`, `HargaBulanan`, `VolumeBulanan`, `Ringkasan`, `RingkasanSayur` |
+| `lib/models/` | `Transaksi`, `Pengambilan`, `Pembayaran`, `Komoditas`, `Notifikasi`, `DraftPanen`, `HargaBulanan`, `VolumeBulanan`, `Ringkasan`, `RingkasanSayur` |
 | `lib/screens/` | Layar-layar aplikasi (lihat bagian 5) |
-| `lib/widgets/` | Komponen: kotak/isian kaca, header, nav bawah, grafik garis, cincin persen, kartu harga/transaksi, badge status, dll. |
+| `lib/widgets/` | Komponen: kotak/isian kaca, header, nav bawah, grafik garis, cincin persen, kartu harga/transaksi, badge status, dll. Blur latar (`BackdropFilter`) hanya bila `KotakKaca.kaburKaca` diisi: kini tidak dipakai di layar mana pun (nav bawah dan bilah tombol memakai putih 90–92% tanpa blur). Layar dengan daftar panjang memakai `KerangkaHalaman.daftar`. |
 | `lib/theme/` | Warna, gradasi, bayangan, tipografi, ukuran tata letak |
-| `test/` | 16 file test unit & widget (layout dibandingkan dengan posisi di Figma; `sinkron_test.dart` memakai server tiruan) |
+| `test/` | 19 file test unit & widget (layout dibandingkan dengan posisi di Figma; `sinkron_test.dart` memakai server tiruan) |
 | `test_pratinjau/` | Render satu layar ke PNG untuk dibandingkan dengan Figma |
 | `screenshots/` | 16 screenshot iOS Simulator untuk dokumen capstone |
 | `CLAUDE.md` | Aturan untuk Claude Code: selalu perbarui `readAI.md` saat proyek berubah |
@@ -126,8 +127,8 @@ menjadi **prakiraan harga bulan depan**.
 | M06 | `/catat-panen/berat` | Catat Panen 2: berat & tanggal | `BeratTanggalScreen` |
 | M07 | `/catat-panen/periksa` | Catat Panen 3: periksa & simpan | `PeriksaPanenScreen` |
 | M08 | `/catat-panen/berhasil/:id` | Data panen tersimpan | `PanenTersimpanScreen` |
-| M09 | `/penjualan/:id` | Lengkapi Penjualan | `LengkapiPenjualanScreen` |
-| M10 | `/pembayaran/:id` | Catat Pembayaran | `CatatPembayaranScreen` |
+| M09 | `/pengambilan/:id` (id panen) | Catat Pengambilan: pengepul mengambil sebagian/seluruh stok | `CatatPengambilanScreen` |
+| M10 | `/pembayaran/:id` (id **pengambilan**) | Catat Pembayaran | `CatatPembayaranScreen` |
 | M11 | `/laporan` | Laporan (tab) | `LaporanScreen` |
 | M12 | `/komoditas` | Daftar Komoditas (tab) | `DataKomoditasScreen` |
 | M13 | `/komoditas/tambah` | Tambah komoditas | `FormKomoditasScreen` |
@@ -145,13 +146,17 @@ menjadi **prakiraan harga bulan depan**.
 | M25 | `/laporan/cetak` | Cetak & Unduh | `CetakLaporanScreen` |
 | M26 | `/laporan/pratinjau` | Pratinjau Dokumen | `PratinjauDokumenScreen` |
 | M27 | `/laporan/berhasil` | Dokumen berhasil dibuat | `DokumenBerhasilScreen` |
-| M28 | `/pembayaran/:id/nota` | Nota pembayaran | `NotaPembayaranScreen` |
+| M28 | `/pembayaran/:id/nota` (id pengambilan) | Nota pembayaran | `NotaPembayaranScreen` |
 | M29 | `/komoditas/filter` | Filter komoditas | `FilterKomoditasScreen` |
 | M30 | `/akun/pengaturan` | Pengaturan | `PengaturanScreen` |
 | M31 | `/prakiraan` (`?sayur=Nama`) | Prakiraan Harga: tab Semua + tab per sayur | `PrakiraanScreen` |
+| M33 | `/stok` | Stok Sayur: sisa kg per sayur dan per panen; ketuk panen → M09 (belum punya frame Figma) | `StokScreen` (`stok_screens.dart`) |
+| M32 | `/piutang` | Piutang Pengepul: total + daftar pengepul yang belum membayar | `PiutangScreen` |
+| — | `/piutang/pengepul?nama=<kunci>` | Rincian utang satu pengepul (anak M32, belum punya kode sendiri) | `PiutangPengepulScreen` |
 
 **Navigasi:** nav bawah berisi Beranda, Riwayat, tombol **+** (Catat Panen), Laporan, Komoditas.
-Mengetuk sebuah catatan: belum dijual → M09, belum dibayar sama sekali → M10, selain itu → M04.
+Mengetuk sebuah catatan: belum ada yang mengambil (di stok) → M09, belum dibayar sama sekali → M10 (pengambilan pertama yang belum lunas), selain itu → M04.
+M32 dibuka dari Beranda (ketuk baris "… belum dibayar" di kartu saldo) dan dari Laporan (kartu "Piutang Pengepul" di bagian paling bawah).
 **Penjaga login:** sebelum masuk, hanya Splash, Masuk, dan Lupa Sandi yang bisa dibuka; langkah Catat Panen yang dibuka
 langsung tanpa draft lengkap dikembalikan ke langkah 1.
 **Transisi (dari prototype Figma):** geser masuk 300 ms, pudar antar tab 200 ms, Splash → Masuk pudar 400 ms,
@@ -162,22 +167,32 @@ tombol + membuka Catat Panen dengan lingkaran menyebar.
 - **Masuk (M01):** pertama kali dibuka menjadi **Buat Akun** (nama pengguna + kata sandi). Setelah ada akun menjadi **Masuk**.
   Tombol "Lihat" menampilkan kata sandi. Nama pengguna tidak membedakan huruf besar/kecil. Sesi tetap tersimpan sampai keluar.
 - **Beranda (M02):** sapaan sesuai jam (pagi < 11.00, siang < 15.00, sore < 18.00, lalu malam) + nama pengguna, tanggal hari ini, kartu ringkasan (uang masuk bulan ini,
-  cincin % dibayar, total belum dibayar, hasil panen kg), menu cepat **Lengkapi Harga** (satu catatan belum dijual → langsung M09; lebih dari satu → Riwayat dengan saringan "Belum dijual" `/riwayat?saring=belum-dijual`, ketuk catatan yang mau diisi) / **Catat Bayaran** (dengan angka badge)
+  cincin % dibayar, total belum dibayar [bisa diketuk, membuka M32], hasil panen kg), menu cepat **Catat Pengambilan** (satu panen berstok → langsung M09; lebih dari satu → layar Stok M33) / **Catat Bayaran** (dengan angka badge)
   / **Lihat Laporan**, daftar **Perlu diurus**, dan kartu grafik **Harga [sayur] per kg** yang membuka M19, dengan **kartu Prakiraan hijau pekat** di atasnya (setelah "Perlu diurus") (huruf besar, untuk pemilik usia 35–60): "Perkiraan harga [sayur]" / "untuk bulan [bulan]", harga/kg,
   "Naik/Turun n% dari [bulan terakhir]", dan "Perkiraan uang masuk Rp …" bila data panen cukup; diketuk membuka M31 (tab sayur itu). Ikon lonceng ke M16, ikon profil ke M15.
-- **Catat Panen (M05–M08):** pilih sayur aktif → isi tanggal panen (default hari ini), berat kg, nama pengepul (opsional)
-  → periksa → simpan dengan status *Menunggu Penjualan*. Setelah tersimpan: Kembali ke Beranda atau Catat Panen Lagi.
-- **Lengkapi Penjualan (M09):** tanggal terjual terisi tanggal panen (tidak melewati hari ini) dan berat terjual terisi berat panen (data asli; bisa diubah; data contoh: hari ini dan 118 kg seperti Figma), tinggal isi harga jual per kg; total penjualan dihitung otomatis.
-- **Catat Pembayaran (M10/M14):** tanggal uang diterima, pilihan **Lunas semua** atau **Sebagian dulu**, jumlah (maksimal sisa tagihan),
+- **Catat Panen (M05–M08):** pilih sayur aktif (ubin **Tambah sayur** di akhir daftar membuka M13; sayur baru langsung terpilih) → isi tanggal panen (default hari ini) dan berat kg (**tanpa pengepul**; panen langsung masuk ke stok)
+  → periksa → simpan dengan status *Di Stok*. Setelah tersimpan: Kembali ke Beranda atau Catat Panen Lagi.
+- **Catat Pengambilan (M09, 18 Des 2026):** dibuka dari Beranda, Stok (M33), Riwayat/Detail, atau pemberitahuan. Isi nama pengepul (opsional; ada
+  pilihan cepat dari nama yang pernah dicatat), tanggal diambil (terisi tanggal panen, tidak melewati hari ini), berat yang diambil (terisi
+  seluruh sisa stok; maksimal sisa stok) dan harga per kg; total dihitung otomatis. Satu panen boleh diambil beberapa kali oleh pengepul
+  berbeda dengan harga berbeda. Data contoh: Pak Dadang, 118 kg, Rp 5.200 (seperti Figma).
+- **Catat Pembayaran (M10/M14):** per **pengambilan** (judul: sayur · pengepul); tanggal uang diterima, pilihan **Lunas semua** atau **Sebagian dulu**, jumlah (maksimal sisa tagihan),
   pratinjau status setelah disimpan. Setelah tersimpan bisa melihat & mencetak nota (M28) dan membagikannya ke WhatsApp lewat lembar bagikan.
 - **Riwayat (M03):** semua catatan dengan saringan Semua / Belum dijual / Belum lunas / Lunas (dengan jumlah), ikon cari ke M17.
 - **Detail Transaksi (M04):** status, sisa tagihan, bilah % dibayar, tombol Catat Pembayaran, linimasa "Perjalanan transaksi"
-  (panen dicatat → penjualan dilengkapi → pembayaran ke-n), dan akses Ubah Data (M18).
-- **Ubah Data (M18):** ubah tanggal/berat panen, pengepul, dan data penjualan.
+  (panen dicatat → tiap pengambilan → pembayarannya), tombol Catat Pembayaran per pengambilan yang belum lunas, **Catat Pengambilan**
+  bila masih ada stok, dan akses Ubah Data (M18).
+- **Ubah Data (M18):** ubah tanggal/berat panen (berat tidak boleh di bawah total yang sudah diambil) dan tiap pengambilan (pengepul, tanggal, berat, harga).
+- **Stok Sayur (M33, 18 Des 2026):** total sisa stok (kg) dan rincian per sayur, satu kartu per panen yang masih berstok (paling lama di atas,
+  menampilkan "sudah diambil n kg"), ketuk membuka M09; tombol Catat panen baru. Stok kosong: "Stok kosong".
 - **Cari (M17):** cari catatan menurut nama sayur atau nama pengepul/pembeli, bisa digabung dengan saringan status
   (Semua / Belum dijual / Belum lunas / Lunas); menampilkan jumlah catatan ditemukan.
 - **Laporan (M11):** periode Bulan ini / Bulan lalu / Pilih tanggal (M24); total penjualan, rata-rata per kg, sudah vs belum dibayar,
-  hasil panen (terjual & menunggu), penjualan per sayur; tombol Unduh Laporan (PDF), Rekap per Sayur, Unduh Excel.
+  hasil panen (terjual & di stok), penjualan per sayur; tombol Unduh Laporan (PDF), Rekap per Sayur, Unduh Excel, dan kartu **Piutang Pengepul** (total + jumlah pengepul, membuka M32) di bagian paling bawah.
+- **Piutang Pengepul (M32, 18 Des 2026):** kartu total "Total belum dibayar" (jumlah pengepul dan catatan), lalu satu kartu per pengepul
+  urut sisa utang terbesar: nama, "n catatan belum lunas", "sejak [tanggal jual tertua yang belum lunas]", sisa utang. Diketuk membuka
+  rincian pengepul: sisa total, lalu satu kartu per catatan belum lunas (sayur, tanggal jual, status, tagihan, sudah dibayar, sisa);
+  mengetuk catatan membuka Catat Pembayaran (M10). Bila tidak ada utang: "Semua pengepul sudah lunas" (rincian: "Sudah lunas semua").
 - **Rekap per Sayur (M20):** "Hal penting" (panen terbanyak, harga tertinggi, paling banyak belum dibayar) dan rincian tiap sayur
   (kali panen, total panen, terjual, rata-rata/kg, belum dibayar); tombol Unduh Tabel (Excel).
 - **Prakiraan Harga (M31, 3 Des 2026):** dibuka dengan mengetuk kartu prakiraan hijau di Beranda (langsung ke tab sayur di kartu).
@@ -196,25 +211,34 @@ tombol + membuka Catat Panen dengan lingkaran menyebar.
 
 ## 7. Data dan aturan bisnis
 
-**Tabel SQLite (versi 3):**
+**Tabel SQLite (versi 4):**
 `komoditas(nama PK, aktif, satuan, harga_acuan, diubah)`,
-`transaksi(id PK, nomor, komoditas, tanggal_panen, berat_panen_kg, tanggal_jual, berat_terjual_kg, harga_per_kg, pembeli, diubah)`,
-`pembayaran(id, transaksi_id FK cascade, tanggal, jumlah)`,
+`transaksi(id PK, nomor, komoditas, tanggal_panen, berat_panen_kg, diubah)` (kolom lama `tanggal_jual`, `berat_terjual_kg`, `harga_per_kg`, `pembeli`
+masih ada di database yang diupgrade tetapi tidak dipakai lagi),
+`pengambilan(id PK, transaksi_id FK cascade, pengepul, tanggal, berat_kg, harga_per_kg)`,
+`pembayaran(id, transaksi_id FK cascade, pengambilan_id, tanggal, jumlah)`,
 `pengaturan(kunci PK, nilai)`, `notif_dibaca(id PK)`, `akun(id = 1, nama_pengguna, garam, hash_sandi)`.
 Tanggal disimpan dalam milidetik. File database: `maju_tani.db`. Versi 3 menambah kolom `diubah` (waktu terakhir diubah,
-0 = belum pernah diubah di HP itu) untuk sinkronisasi.
+0 = belum pernah diubah di HP itu) untuk sinkronisasi. Versi 4 menambah tabel `pengambilan` dan kolom `pembayaran.pengambilan_id`;
+migrasi otomatis: catatan yang sudah dijual menjadi satu pengambilan berid `p<id catatan>` dan pembayarannya menempel ke situ.
 
-- Satu catatan = satu kali panen. Nomor otomatis `PJ-001`, `PJ-002`, … (angka terbesar + 1).
+- Satu catatan = satu kali panen (masuk stok). Pengepul, harga, dan tagihan baru ada saat ada **pengambilan** (`Pengambilan`: id, pengepul, tanggal, berat, harga, daftar pembayaran). Nomor otomatis `PJ-001`, `PJ-002`, … (angka terbesar + 1).
   Id catatan baru `t<mikrodetik>` supaya unik antar-HP (catatan lama tetap `t1`, `t2`, …).
 - **Status dihitung, tidak disimpan:**
-  - belum ada harga & berat terjual → *Menunggu Penjualan*
-  - sudah dijual, belum ada pembayaran → *Menunggu Pembayaran*
+  - belum ada pengambilan → *Di Stok* (enum `menungguPenjualan`)
+  - ada pengambilan, belum ada pembayaran → *Menunggu Pembayaran*
   - masih ada sisa tagihan → *Dibayar Sebagian*
   - sisa 0 → *Lunas*
 - Urutan tampil: belum dijual, belum dibayar, dibayar sebagian, lalu lunas; dalam status yang sama, terbaru dulu.
-- Total penjualan = berat terjual × harga per kg. Pembayaran boleh dicicil, maksimal sebesar sisa tagihan.
+- Sisa stok panen = berat panen − jumlah berat semua pengambilan (`Transaksi.stokKg`); pengambilan tidak boleh melebihi sisa stok.
+- Tagihan satu pengambilan = berat × harga per kg; total penjualan panen = jumlah semua pengambilan. Pembayaran menempel ke pengambilan, boleh dicicil, maksimal sebesar sisa tagihan pengambilan itu. Getter lama `Transaksi.pembeli/tanggalJual/beratTerjualKg/hargaPerKg/pembayaran` kini ringkasan dari semua pengambilan.
 - Waktu kejadian = tanggal yang dipilih + jam saat menyimpan.
 - **Akun:** dengan server banyak akun, masing-masing datanya sendiri; tanpa server satu akun per HP; kata sandi minimal 8 karakter dan mengandung angka (aturan aplikasi; server minimal 8).
+- **Piutang pengepul** (`lib/data/piutang.dart`): dihitung **per pengambilan** (`Tagihan` = panen + pengambilan) yang masih ada sisanya.
+  Sisa = berat × harga per kg − pembayaran pengambilan itu. Dikelompokkan menurut nama pengepul pengambilan
+  (spasi tepi dibuang, huruf besar/kecil sama); kosong/null/"Tanpa nama" masuk grup "Tanpa nama". Nama tampil mengikuti
+  penulisan pengambilan terbaru. Urut sisa terbesar, bila sama yang tertuanya lebih lama dulu. Pengambilan dalam satu pengepul urut
+  tanggal ambil tertua dulu. Tanpa batas periode (sama seperti "Belum dibayar" di Beranda).
 - **Periode ringkasan** Beranda/Laporan default: tanggal 1 bulan ini s.d. hari ini.
   - "Uang masuk" dihitung dari **tanggal pembayaran** di periode itu.
   - Hasil panen dan rekap laporan dihitung dari **tanggal panen** di periode itu.
@@ -234,7 +258,10 @@ Tanggal disimpan dalam milidetik. File database: `maju_tani.db`. Versi 3 menamba
 - **Tabel data (dibuat 30 Nov 2026, `supabase/schema.sql`):**
   `komoditas(owner_id, nama, aktif, satuan, harga_acuan, urutan, diubah; PK owner_id+nama)`,
   `transaksi(owner_id, id, nomor, komoditas, tanggal_panen, berat_panen_kg, tanggal_jual, berat_terjual_kg, harga_per_kg,
-  pembeli, pembayaran jsonb [{tanggal, jumlah}], diubah; PK owner_id+id)`. `owner_id` default `auth.uid()`.
+  pembeli, pembayaran jsonb [{tanggal, jumlah}], pengambilan jsonb, diubah; PK owner_id+id)`. `owner_id` default `auth.uid()`.
+  Kolom `pengambilan` (jsonb `[{id, pengepul, tanggal, berat_kg, harga_per_kg, pembayaran:[…]}]`) ditambahkan di `schema.sql`
+  (`alter table … add column if not exists`) dan **sudah dijalankan di server pada 18 Des 2026** (oleh pemilik, di SQL Editor);
+  aplikasi tetap mengisi kolom ringkasan lama dan membaca baris lama (pengambilan kosong + `tanggal_jual` terisi) sebagai satu pengambilan.
   RLS: hanya akun yang login, hanya barisnya sendiri. Anon tidak punya akses.
 - **Login di aplikasi:** langsung `auth.signInWithPassword` dengan email internal di atas (sama dengan yang dilakukan
   `login-owner`); Buat Akun memanggil `register-owner` lalu masuk. Sesi Supabase disimpan oleh `supabase_flutter`.
@@ -346,10 +373,13 @@ Saat `flutter run` berjalan: `r` hot reload, `R` hot restart, `q` berhenti.
 
 ## 11. Kualitas kode dan test
 
-- **3 Des 2026 (setelah prakiraan panen/pendapatan):** `flutter analyze` → *No issues found*; `flutter test` → **82 test lulus** semua.
+- **18 Des 2026 (setelah model stok):** `flutter analyze` bersih; `flutter test` lulus semua (112 test).
+- **18 Des 2026 (setelah ringan di HP):** `flutter analyze` → *No issues found*; `flutter test` → **102 test lulus** semua.
+- 18 Des 2026 (setelah Piutang Pengepul): 98 test lulus.
+- 3 Des 2026 (setelah prakiraan panen/pendapatan): 82 test lulus.
 - 30 Nov 2026 (setelah sambung Supabase): 70 test lulus.
 - File test: `beranda_layout`, `catat_panen`, `database`, `dokumen`, `input`, `laporan_komoditas`, `layar_tambahan`, `masuk_layout`,
-  `penjualan_pembayaran`, `perbaikan_bug`, `prakiraan`, `riwayat_detail`, `splash`, `widget` (+ `figma_helper.dart`).
+  `penjualan_pembayaran`, `perbaikan_bug`, `performa`, `piutang`, `prakiraan`, `riwayat_detail`, `sinkron`, `splash`, `stok_pengambilan`, `widget` (+ `figma_helper.dart`).
 - Test layar memakai `AppStore()` dengan data contoh bertanggal tetap 5 Nov 2026 agar posisi teks bisa dibandingkan dengan Figma.
 - Render satu layar ke PNG:
   `flutter test test_pratinjau/pratinjau_test.dart --dart-define=RUTE=/beranda --dart-define=KELUAR=/tmp/beranda.png`
@@ -399,7 +429,8 @@ Saat `flutter run` berjalan: `r` hot reload, `R` hot restart, `q` berhenti.
 - Mengembalikan (restore) data dari file cadangan.
 - Pengingat harian "lengkapi harga".
 - Nomor WhatsApp tim pengembang di menu Akun.
-- APK belum pernah dicoba di HP Android asli/emulator. Distribusi direncanakan lewat GitHub Releases/Google Drive.
+- APK belum pernah dicoba di HP Android asli/emulator (build terakhir 18 Des 2026). Distribusi direncanakan lewat GitHub Releases/Google Drive.
+- Ikon iOS (`ios/Runner/Assets.xcassets/AppIcon.appiconset`) masih logo Flutter bawaan.
 - Keystore rilis sendiri (APK masih ditandatangani kunci debug laptop ini).
 
 ## 15. Dokumen capstone
@@ -417,6 +448,51 @@ Saat `flutter run` berjalan: `r` hot reload, `R` hot restart, `q` berhenti.
 ## 16. Riwayat perubahan
 
 Catatan terbaru di atas.
+
+- **18 Des 2026**: **Blur latar dihapus total** untuk meringankan HP: pil nav bawah (`nav_bawah.dart`, putih 90%) dan bilah tombol bawah
+  (`bilah_tombol.dart`, putih 92%) tidak lagi memakai `BackdropFilter`, sehingga tidak ada `BackdropFilter` sama sekali di aplikasi. `performa_test.dart`
+  kini menjaga "tanpa blur latar". Build web WebAssembly (`flutter build web --release --wasm`) dicoba di lokal dan termuat normal, belum diukur di HP
+  dan belum di-deploy.
+
+- **18 Des 2026**: **PWA di-deploy ke Vercel** (akun `dendiaja`, proyek `mitra-maju-tani`): https://mitra-maju-tani.vercel.app, dengan
+  `npx vercel deploy --prod --yes` dari `build/web` (hasil `flutter build web --release --dart-define-from-file=.env`). Pembaruan = build ulang lalu
+  deploy ulang. Proyek Supabase `mitra-maju-tani` sempat **paused** (paket gratis menjeda proyek tak terpakai; DNS server tak ditemukan dan
+  aplikasi menampilkan "Tidak tersambung ke internet"); dipulihkan lewat **Resume project** di dashboard. Akun server berasal dari "Buat akun"
+  (akun lokal di simulator tidak otomatis ada di server).
+
+- **18 Des 2026**: Animasi nav bawah: efek karet memantul (`elasticOut`, 800 ms) diganti tarikan halus (kurva `Cubic(0.25, 0.9, 0.3, 1.08)`, 420 ms,
+  lewat ±3% lalu menetap, tanpa memantul berulang); efek ditekan juga tanpa memantul. Lebih ringan dan tenang di HP.
+
+- **18 Des 2026**: **Model stok & pengambilan.** Panen kini masuk ke stok tanpa pengepul/harga (kolom pengepul dihapus dari Catat Panen M06/M07).
+  Pengepul mengambil sebagian stok lewat **Catat Pengambilan (M09, menggantikan Lengkapi Penjualan)**: satu panen bisa punya banyak
+  pengambilan (pengepul, berat, harga berbeda), pembayaran menempel ke pengambilan, Piutang Pengepul dihitung per pengambilan. Layar baru
+  **Stok Sayur (M33)**; Beranda: menu cepat "Catat Pengambilan" (menggantikan "Lengkapi Harga"); status "Menunggu Penjualan" kini berlabel
+  "Di Stok". Detail (M04) dan Ubah Data (M18) menampilkan/ mengubah tiap pengambilan; rute M10/M14/M28 memakai id pengambilan. **SQLite versi 4**
+  (tabel `pengambilan`, migrasi otomatis dari data lama); sinkron server menyimpan `pengambilan` jsonb (kolom baru di `supabase/schema.sql`,
+  dijalankan di server 18 Des 2026). Test baru `stok_pengambilan_test.dart`; test Figma M05–M09/M16/M18/M28 disesuaikan karena tata letak dan teks
+  sengaja berubah.
+
+- **18 Des 2026**: Catat Panen langkah 1 (M05) punya ubin **Tambah sayur** yang membuka form Tambah Komoditas (M13); setelah disimpan kembali
+  ke M05 dengan sayur baru terpilih. Catatan biru di bawah daftar disesuaikan. Test baru di `catat_panen_test.dart`.
+
+- **18 Des 2026**: `Gumpalan` (5 bulatan warna di latar) kini digambar dengan gradien radial yang mengikuti kurva blur Gaussian, bukan
+  `MaskFilter.blur`; tampilan hampir sama, jauh lebih murah. 
+
+- **18 Des 2026**: Revisi Tahap 5, **siap pameran**. Ikon aplikasi (Android `mipmap-*`, web `icons/*`, `favicon.png`) diganti ikon tunas
+  hijau (sebelumnya logo Flutter bawaan; ikon iOS belum diganti). `web/manifest.json` dan `web/index.html`: warna tema hijau `#1C5E3E`
+  (sebelumnya biru bawaan), deskripsi bahasa Indonesia, `lang="id"`, meta viewport/theme-color. `flutter build web --release` dan APK
+  release split-per-abi di-build ulang (`--dart-define-from-file=.env`); `sqlite3.wasm` dan `sqflite_sw.js` ikut di `build/web`. Belum di-deploy.
+
+- **18 Des 2026**: Revisi Tahap 2, **aplikasi lebih ringan di HP**. `KotakKaca` tidak lagi memakai `BackdropFilter` secara bawaan (`kaburKaca`
+  jadi pilihan; blur hanya di 2 pil nav bawah dan bilah tombol bawah; overlay "berhasil" juga tanpa blur). Bayangan kotak kini hanya
+  digambar di luar bentuk kotak (`_BayanganLuar`) supaya tidak tembus ke dalam kartu semi-transparan. Isi layar dibungkus `RepaintBoundary`
+  (juga nav, bilah bawah, dan tiap gumpalan warna). `KerangkaHalaman.daftar` (sliver, `SliverList.separated`) dipakai Riwayat, Cari, dan
+  Pemberitahuan agar daftar dibangun malas; di layar daftar gumpalan warna diam di tempat. Kartu daftar memakai `AppShadows.ringan`.
+  Beranda memakai `select` agar tidak dibangun ulang tiap data berubah. Test baru `performa_test.dart`.
+
+- **18 Des 2026**: Revisi Tahap 1, **Piutang Pengepul (M32)**: layar daftar utang per pengepul + rincian per pengepul (ketuk catatan → Catat
+  Pembayaran), hitungan di `lib/data/piutang.dart` (`AppStore.piutangPengepul`), pintu masuk dari Beranda (baris "belum dibayar" kini
+  bisa diketuk) dan Laporan (kartu di bagian bawah). Tanpa ubah skema SQLite/Supabase. Test baru `piutang_test.dart` (98 test lulus).
 
 - **9 Des 2026**: Banyak akun. Supabase: batas `id = 1` di `owner_profiles` dihapus (`supabase/banyak_akun.sql`) dan
   `register-owner` di-deploy ulang (nama unik, 409 "Nama pengguna sudah dipakai"). Aplikasi: pesan galat daftar dari server,

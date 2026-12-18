@@ -107,7 +107,6 @@ class _IsianKacaState extends State<IsianKaca> {
             tebalGaris: widget.fokusBiru ? 3 : 1,
             bayangan: widget.otomatis ? const [] : null,
             sorotan: widget.otomatis ? null : const Color(0xB3FFFFFF),
-            kaburKaca: widget.otomatis ? 16 : 10,
             onTap: widget.onTap,
             label: widget.onTap == null ? null : '${widget.label}: ${widget.nilaiTetap}',
             padding: const EdgeInsets.symmetric(horizontal: 12),

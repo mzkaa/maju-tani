@@ -49,7 +49,7 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
       _Saring.lunas: 'Lunas (${jumlah(_Saring.lunas)})',
     };
 
-    return KerangkaHalaman(
+    return KerangkaHalaman.daftar(
       header: HeaderRingkas(
         judul: 'Riwayat',
         keterangan: 'Panen & penjualan terbaru',
@@ -58,7 +58,7 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
       nav: true,
       navAktif: TabUtama.riwayat,
       isi: Padding(
-        padding: EdgeInsets.only(top: 138 + AppLayout.ekstraAtas(context), bottom: 86),
+        padding: EdgeInsets.only(top: 138 + AppLayout.ekstraAtas(context)),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -78,21 +78,13 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
               ),
             ),
             const SizedBox(height: 8),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(17, 0, 17, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final (i, t) in tampil.indexed) ...[
-                    if (i > 0) const SizedBox(height: 10),
-                    KartuTransaksi(transaksi: t, onTap: () => context.push(Rute.tindakan(t))),
-                  ],
-                ],
-              ),
-            ),
           ],
         ),
       ),
+      // Daftar dibangun malas: hanya kartu yang terlihat yang dibuat dan digambar.
+      jumlahBaris: tampil.length,
+      bangunBaris: (context, i) =>
+          KartuTransaksi(transaksi: tampil[i], onTap: () => context.push(Rute.tindakan(tampil[i]))),
     );
   }
 }

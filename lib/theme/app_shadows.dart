@@ -21,6 +21,9 @@ abstract final class AppShadows {
     figma(_hijauGelap.withValues(alpha: 0.05), y: 6, blur: 16, spread: -6),
   ];
 
+  /// Bayangan kartu di dalam daftar panjang: satu lapis dan lebih kecil dari [kartu] supaya ringan digambar.
+  static final ringan = [figma(_hijauGelap.withValues(alpha: 0.08), y: 6, blur: 18, spread: -6)];
+
   /// Bayangan pil kaca nav bawah (sedikit lebih kuat).
   static final nav = [
     figma(_hijauGelap.withValues(alpha: 0.14), y: 18, blur: 44, spread: -10),

@@ -43,7 +43,7 @@ void main() {
       await tester.enterText(find.byType(TextField).at(3), '0');
       await tester.tap(find.text('Simpan Perubahan'));
       await tester.pump();
-      expect(find.text('Isi berat antara 1 dan 95 kg'), findsOneWidget);
+      expect(find.text('Total yang diambil melebihi berat panen (95 kg)'), findsOneWidget);
       expect(find.text('Isi harga jual per kg'), findsOneWidget);
       expect(store.cariTransaksi('t2')!.beratTerjualKg, 92);
     });
@@ -53,7 +53,7 @@ void main() {
       await tester.enterText(find.byType(TextField).at(2), '91,5');
       await tester.tap(find.text('Simpan Perubahan'));
       await tester.pump();
-      expect(find.text('Isi berat antara 1 dan 95 kg'), findsOneWidget);
+      expect(find.text('Isi berat yang diambil'), findsOneWidget);
       expect(store.cariTransaksi('t2')!.beratTerjualKg, 92);
     });
 
@@ -75,7 +75,12 @@ void main() {
       await buka(
         tester,
         Rute.ubahTransaksi('t6'),
-        siapkan: (s) => s.ubahTransaksi('t6', tanggalPanen: lama, beratPanenKg: 105, pembeli: 'Bu Imas'),
+        siapkan: (s) => s.ubahTransaksi(
+          't6',
+          tanggalPanen: lama,
+          beratPanenKg: 105,
+          pengambilan: s.cariTransaksi('t6')!.pengambilan,
+        ),
       );
       await tester.tap(find.text(Format.tanggal(lama)));
       await tester.pumpAndSettle();
@@ -151,15 +156,15 @@ void main() {
 
   test('Notifikasi dua cicilan di menit yang sama punya id berbeda', () {
     final store = AppStore();
-    store.catatPembayaran('t2', tanggal: store.hariIni, jumlah: 1000);
-    store.catatPembayaran('t2', tanggal: store.hariIni, jumlah: 2000);
+    store.catatPembayaran('pt2', tanggal: store.hariIni, jumlah: 1000);
+    store.catatPembayaran('pt2', tanggal: store.hariIni, jumlah: 2000);
     final ids = store.notifikasi.map((n) => n.id).toList();
     expect(ids.toSet(), hasLength(ids.length));
     expect(store.cariTransaksi('t2')!.status, StatusTransaksi.dibayarSebagian);
   });
 
-  testWidgets('Tanggal terjual tidak bisa sebelum tanggal panen (M09)', (tester) async {
-    await buka(tester, Rute.lengkapiPenjualan('t1')); // panen 3 Nov 2026
+  testWidgets('Tanggal diambil tidak bisa sebelum tanggal panen (M09)', (tester) async {
+    await buka(tester, Rute.catatPengambilan('t1')); // panen 3 Nov 2026
     await tester.tap(find.text(Format.hariTanggal(DateTime(2026, 11, 5))));
     await tester.pumpAndSettle();
     final kalender = tester.widget<DatePickerDialog>(find.byType(DatePickerDialog));

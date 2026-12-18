@@ -8,6 +8,8 @@ import '../models/notifikasi.dart';
 import '../models/transaksi.dart';
 import '../router.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_layout.dart';
+import '../theme/app_shadows.dart';
 import '../theme/app_text.dart';
 import '../widgets/app_icon.dart';
 import '../widgets/header_ringkas.dart';
@@ -40,7 +42,7 @@ class _NotifikasiScreenState extends State<NotifikasiScreen> {
     final belum = semua.where((n) => !n.dibaca).toList();
     final tampil = _hanyaBelumDibaca ? belum : semua;
 
-    return KerangkaHalaman(
+    return KerangkaHalaman.daftar(
       header: const HeaderRingkas(
         judul: 'Pemberitahuan',
         keterangan: 'Hal yang perlu Bapak cek',
@@ -50,6 +52,7 @@ class _NotifikasiScreenState extends State<NotifikasiScreen> {
         tepi: 14,
         jarak: 11,
         bawah: _bawah,
+        bagianAtasDaftar: true,
         children: [
           Wrap(
             spacing: 8,
@@ -67,9 +70,12 @@ class _NotifikasiScreenState extends State<NotifikasiScreen> {
               ),
             ],
           ),
-          for (final n in tampil) _KartuNotifikasi(n),
         ],
       ),
+      jumlahBaris: tampil.length,
+      bangunBaris: (_, i) => _KartuNotifikasi(tampil[i]),
+      jarakBaris: 11,
+      paddingBaris: EdgeInsets.fromLTRB(14, 11, 14, 17 + _bawah + AppLayout.ekstraBawah(context)),
     );
   }
 }
@@ -82,13 +88,18 @@ class _KartuNotifikasi extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (ikon, warna, rute) = switch (n.jenis) {
-      JenisNotifikasi.belumDijual => (Ikon.clock, AppColors.biruIkonTambahan, Rute.lengkapiPenjualan(n.transaksiId)),
-      JenisNotifikasi.belumDibayar => (Ikon.hourglass, AppColors.oranyeAngka, Rute.catatPembayaran(n.transaksiId)),
+      JenisNotifikasi.belumDijual => (Ikon.clock, AppColors.biruIkonTambahan, Rute.catatPengambilan(n.transaksiId)),
+      JenisNotifikasi.belumDibayar => (
+        Ikon.hourglass,
+        AppColors.oranyeAngka,
+        Rute.catatPembayaran(n.pengambilanId ?? n.transaksiId),
+      ),
       JenisNotifikasi.pembayaranMasuk => (Ikon.checkCircle, AppColors.hijauTua, Rute.detail(n.transaksiId)),
     };
     final kartu = KotakKaca(
       radius: 19,
       padding: const EdgeInsets.all(12),
+      bayangan: AppShadows.ringan,
       child: BarisIkon(
         ikon: ikon,
         warna: warna,
@@ -161,7 +172,7 @@ class _CariScreenState extends State<CariScreen> {
       _Saring.lunas: 'Lunas',
     };
 
-    return KerangkaHalaman(
+    return KerangkaHalaman.daftar(
       header: const HeaderRingkas(
         judul: 'Cari Catatan',
         keterangan: 'Cari nama sayur atau pengepul',
@@ -171,6 +182,7 @@ class _CariScreenState extends State<CariScreen> {
         tepi: 14,
         jarak: 11,
         bawah: _bawah,
+        bagianAtasDaftar: true,
         children: [
           IsianKaca(
             label: 'Kata kunci',
@@ -189,9 +201,12 @@ class _CariScreenState extends State<CariScreen> {
             ],
           ),
           Text('${hasil.length} catatan ditemukan', style: AppText.gaya(14, FontWeight.w600, AppColors.teksKeduaAlt)),
-          for (final t in hasil) _KartuHasil(t),
         ],
       ),
+      jumlahBaris: hasil.length,
+      bangunBaris: (_, i) => _KartuHasil(hasil[i]),
+      jarakBaris: 11,
+      paddingBaris: EdgeInsets.fromLTRB(14, 11, 14, 17 + _bawah + AppLayout.ekstraBawah(context)),
     );
   }
 }
@@ -222,6 +237,7 @@ class _KartuHasil extends StatelessWidget {
     return KotakKaca(
       radius: 19,
       padding: const EdgeInsets.all(13),
+      bayangan: AppShadows.ringan,
       onTap: () => context.push(Rute.detail(t.id)),
       label: judul,
       child: Column(

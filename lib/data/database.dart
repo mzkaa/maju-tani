@@ -38,16 +38,18 @@ class Penyimpanan {
     final db = await f.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 3,
+        version: 4,
         onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
         onCreate: (db, versi) async {
           await _buatTabel(db);
           await _buatTabelAkun(db);
           await _tambahKolomDiubah(db);
+          await _buatTabelPengambilan(db);
         },
         onUpgrade: (db, lama, baru) async {
           if (lama < 2) await _buatTabelAkun(db);
           if (lama < 3) await _tambahKolomDiubah(db);
+          if (lama < 4) await _migrasiPengambilan(db);
         },
       ),
     );
@@ -68,6 +70,32 @@ class Penyimpanan {
   static Future<void> _tambahKolomDiubah(Database db) async {
     await db.execute('ALTER TABLE transaksi ADD COLUMN diubah INTEGER NOT NULL DEFAULT 0');
     await db.execute('ALTER TABLE komoditas ADD COLUMN diubah INTEGER NOT NULL DEFAULT 0');
+  }
+
+  /// Versi 4: pengambilan (pengepul mengambil sebagian panen). Pembayaran menempel ke pengambilan.
+  static Future<void> _buatTabelPengambilan(Database db) async {
+    await db.execute('''
+      CREATE TABLE pengambilan (
+        id TEXT PRIMARY KEY,
+        transaksi_id TEXT NOT NULL REFERENCES transaksi(id) ON DELETE CASCADE,
+        pengepul TEXT,
+        tanggal INTEGER NOT NULL,
+        berat_kg INTEGER NOT NULL,
+        harga_per_kg INTEGER NOT NULL
+      )''');
+    await db.execute('ALTER TABLE pembayaran ADD COLUMN pengambilan_id TEXT');
+  }
+
+  /// Catatan lama yang sudah dijual menjadi satu pengambilan (id "p" + id catatan), dan semua
+  /// pembayarannya menempel ke pengambilan itu. Kolom penjualan lama di tabel transaksi tidak dipakai lagi.
+  static Future<void> _migrasiPengambilan(Database db) async {
+    await _buatTabelPengambilan(db);
+    await db.execute('''
+      INSERT INTO pengambilan (id, transaksi_id, pengepul, tanggal, berat_kg, harga_per_kg)
+      SELECT 'p' || id, id, pembeli, tanggal_jual, berat_terjual_kg, harga_per_kg
+      FROM transaksi
+      WHERE tanggal_jual IS NOT NULL AND berat_terjual_kg IS NOT NULL AND harga_per_kg IS NOT NULL''');
+    await db.execute("UPDATE pembayaran SET pengambilan_id = 'p' || transaksi_id");
   }
 
   static Future<void> _buatTabel(Database db) async {
@@ -115,6 +143,7 @@ class Penyimpanan {
   Future<void> kosongkanData() async {
     final b = _db.batch()
       ..delete('pembayaran')
+      ..delete('pengambilan')
       ..delete('transaksi')
       ..delete('komoditas')
       ..delete('notif_dibaca');
@@ -126,8 +155,23 @@ class Penyimpanan {
     final bayar = <String, List<Pembayaran>>{};
     for (final r in await _db.query('pembayaran', orderBy: 'tanggal, id')) {
       bayar
-          .putIfAbsent(r['transaksi_id']! as String, () => [])
+          .putIfAbsent(r['pengambilan_id'] as String? ?? 'p${r['transaksi_id']}', () => [])
           .add(Pembayaran(tanggal: _tanggal(r['tanggal'])!, jumlah: r['jumlah']! as int));
+    }
+    final ambil = <String, List<Pengambilan>>{};
+    for (final r in await _db.query('pengambilan', orderBy: 'tanggal, rowid')) {
+      ambil
+          .putIfAbsent(r['transaksi_id']! as String, () => [])
+          .add(
+            Pengambilan(
+              id: r['id']! as String,
+              pengepul: r['pengepul'] as String?,
+              tanggal: _tanggal(r['tanggal'])!,
+              beratKg: r['berat_kg']! as int,
+              hargaPerKg: r['harga_per_kg']! as int,
+              pembayaran: bayar[r['id']] ?? const [],
+            ),
+          );
     }
     return (
       transaksi: [
@@ -138,11 +182,7 @@ class Penyimpanan {
             komoditas: r['komoditas']! as String,
             tanggalPanen: _tanggal(r['tanggal_panen'])!,
             beratPanenKg: r['berat_panen_kg']! as int,
-            tanggalJual: _tanggal(r['tanggal_jual']),
-            beratTerjualKg: r['berat_terjual_kg'] as int?,
-            hargaPerKg: r['harga_per_kg'] as int?,
-            pembeli: r['pembeli'] as String?,
-            pembayaran: bayar[r['id']] ?? const [],
+            pengambilan: ambil[r['id']] ?? const [],
           ),
       ],
       // Urutan rowid = urutan ditambahkan (tetap walau nama diubah).
@@ -168,8 +208,8 @@ class Penyimpanan {
     );
   }
 
-  /// Menyimpan satu catatan beserta seluruh pembayarannya. [diubah] diisi saat menyimpan data
-  /// dari server; bila kosong dipakai waktu sekarang.
+  /// Menyimpan satu catatan panen beserta seluruh pengambilan dan pembayarannya. [diubah] diisi saat
+  /// menyimpan data dari server; bila kosong dipakai waktu sekarang.
   Future<void> simpanTransaksi(Transaksi t, {DateTime? diubah}) => _db.transaction((tx) async {
     await tx.insert('transaksi', {
       'id': t.id,
@@ -177,19 +217,27 @@ class Penyimpanan {
       'komoditas': t.komoditas,
       'tanggal_panen': t.tanggalPanen.millisecondsSinceEpoch,
       'berat_panen_kg': t.beratPanenKg,
-      'tanggal_jual': t.tanggalJual?.millisecondsSinceEpoch,
-      'berat_terjual_kg': t.beratTerjualKg,
-      'harga_per_kg': t.hargaPerKg,
-      'pembeli': t.pembeli,
       'diubah': (diubah ?? DateTime.now()).millisecondsSinceEpoch,
     }, conflictAlgorithm: ConflictAlgorithm.replace);
     await tx.delete('pembayaran', where: 'transaksi_id = ?', whereArgs: [t.id]);
-    for (final b in t.pembayaran) {
-      await tx.insert('pembayaran', {
+    await tx.delete('pengambilan', where: 'transaksi_id = ?', whereArgs: [t.id]);
+    for (final a in t.pengambilan) {
+      await tx.insert('pengambilan', {
+        'id': a.id,
         'transaksi_id': t.id,
-        'tanggal': b.tanggal.millisecondsSinceEpoch,
-        'jumlah': b.jumlah,
+        'pengepul': a.pengepul,
+        'tanggal': a.tanggal.millisecondsSinceEpoch,
+        'berat_kg': a.beratKg,
+        'harga_per_kg': a.hargaPerKg,
       });
+      for (final b in a.pembayaran) {
+        await tx.insert('pembayaran', {
+          'transaksi_id': t.id,
+          'pengambilan_id': a.id,
+          'tanggal': b.tanggal.millisecondsSinceEpoch,
+          'jumlah': b.jumlah,
+        });
+      }
     }
   });
 

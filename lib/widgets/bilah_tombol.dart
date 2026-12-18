@@ -19,10 +19,10 @@ class BilahTombol extends StatelessWidget {
       radius: 24,
       sudutBawahDatar: true,
       padding: EdgeInsets.fromLTRB(17, 12, 17, 20 + AppLayout.ekstraBawah(context)),
-      warna: const Color(0x99FFFFFF), // putih 60%
+      // Tanpa blur latar (BackdropFilter mahal di HP): putih lebih pekat supaya isi yang menggulir di belakang bilah tidak mengganggu.
+      warna: const Color(0xEBFFFFFF), // putih 92%
       bayangan: [AppShadows.figma(const Color(0x1A0D3824), y: -10, blur: 30, spread: -6)],
       sorotan: null,
-      kaburKaca: 20,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

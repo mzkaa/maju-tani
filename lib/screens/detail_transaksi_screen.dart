@@ -55,14 +55,18 @@ class DetailTransaksiScreen extends StatelessWidget {
                         children: [
                           _KartuSisa(t),
                           // Tombol disembunyikan bila sudah lunas (keadaan ini tidak ada di Figma).
-                          if (t.status != StatusTransaksi.lunas) ...[
-                            const SizedBox(height: 11),
-                            TombolUtama(
-                              label: 'Catat Pembayaran',
-                              ikon: Ikon.wallet,
-                              onTap: () => context.push(Rute.catatPembayaran(t.id)),
-                            ),
-                          ],
+                          // Satu tombol per pengambilan yang belum lunas.
+                          for (final a in t.pengambilan)
+                            if (a.sisa > 0) ...[
+                              const SizedBox(height: 11),
+                              TombolUtama(
+                                label: t.pengambilan.length == 1 || (a.pengepul ?? '').trim().isEmpty
+                                    ? 'Catat Pembayaran'
+                                    : 'Catat Pembayaran · ${a.pengepul!.trim()}',
+                                ikon: Ikon.wallet,
+                                onTap: () => context.push(Rute.catatPembayaran(a.id)),
+                              ),
+                            ],
                         ],
                       ),
                     ),
@@ -72,6 +76,14 @@ class DetailTransaksiScreen extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (t.stokKg > 0) ...[
+                          TombolGaris(
+                            label: 'Catat Pengambilan · sisa ${Format.kg(t.stokKg)}',
+                            ikon: Ikon.truck,
+                            onTap: () => context.push(Rute.catatPengambilan(t.id)),
+                          ),
+                          const SizedBox(height: 12),
+                        ],
                         TombolGaris(
                           label: 'Ubah Data',
                           ikon: Ikon.pencil,
@@ -161,29 +173,45 @@ class _Perjalanan extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final banyak = t.pengambilan.length > 1;
     final langkah = <_Langkah>[
       _Langkah(
         judul: '1. Panen dicatat',
         waktu: Format.tanggalJam(t.tanggalPanen),
-        isi: t.pembeli == null ? Format.kg(t.beratPanenKg) : '${Format.kg(t.beratPanenKg)}, ditimbang ${t.pembeli}',
+        isi: t.sudahDijual && t.stokKg > 0
+            ? '${Format.kg(t.beratPanenKg)}, sisa stok ${Format.kg(t.stokKg)}'
+            : Format.kg(t.beratPanenKg),
       ),
-      if (t.sudahDijual)
-        _Langkah(
-          judul: '2. Penjualan dilengkapi',
-          waktu: t.tanggalJual == null ? '' : Format.tanggalJam(t.tanggalJual!),
-          isi:
-              'Terjual ${Format.kg(t.beratTerjualKg!)} × ${Format.rupiah(t.hargaPerKg!)} = ${Format.rupiah(t.totalPenjualan)}',
-        ),
-      if (t.pembayaran.isNotEmpty)
-        _Langkah(
-          judul: t.status == StatusTransaksi.lunas ? '3. Pembayaran (lunas)' : '3. Pembayaran (dicicil)',
-          waktu: 'Bayar ke-${t.pembayaran.length}: ${Format.tanggal(t.pembayaran.last.tanggal)}',
-          isi: t.status == StatusTransaksi.lunas
-              ? 'Masuk ${Format.rupiah(t.totalDibayar)} · lunas'
-              : 'Masuk ${Format.rupiah(t.totalDibayar)} · sisa ${Format.rupiah(t.sisaTagihan)}',
-          sebagian: t.status == StatusTransaksi.dibayarSebagian,
-        ),
     ];
+    var nomor = 2;
+    for (final a in t.pengambilan) {
+      final nama = (a.pengepul ?? '').trim();
+      langkah.add(
+        _Langkah(
+          judul: banyak
+              ? '${nomor++}. Diambil ${nama.isEmpty ? 'pengepul' : nama}'
+              : '${nomor++}. Penjualan dilengkapi',
+          waktu: Format.tanggalJam(a.tanggal),
+          isi:
+              '${banyak ? 'Diambil' : 'Terjual'} ${Format.kg(a.beratKg)} × ${Format.rupiah(a.hargaPerKg)} = ${Format.rupiah(a.total)}',
+        ),
+      );
+      if (a.pembayaran.isNotEmpty) {
+        final lunas = a.status == StatusTransaksi.lunas;
+        langkah.add(
+          _Langkah(
+            judul: banyak
+                ? '${nomor++}. Pembayaran ${nama.isEmpty ? '' : '$nama '}(${lunas ? 'lunas' : 'dicicil'})'
+                : '${nomor++}. Pembayaran (${lunas ? 'lunas' : 'dicicil'})',
+            waktu: 'Bayar ke-${a.pembayaran.length}: ${Format.tanggal(a.pembayaran.last.tanggal)}',
+            isi: lunas
+                ? 'Masuk ${Format.rupiah(a.totalDibayar)} · lunas'
+                : 'Masuk ${Format.rupiah(a.totalDibayar)} · sisa ${Format.rupiah(a.sisa)}',
+            sebagian: !lunas,
+          ),
+        );
+      }
+    }
 
     return KotakKaca(
       radius: 22,

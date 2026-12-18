@@ -1,41 +1,65 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:maju_tani/data/app_store.dart';
+import 'package:provider/provider.dart';
 import 'package:maju_tani/router.dart';
 
 import 'figma_helper.dart';
 
 void main() {
-  testWidgets('M09 Lengkapi Penjualan sesuai Figma', (tester) async {
+  testWidgets('M09 Catat Pengambilan: isian, simpan, stok berkurang, dan tagihan masuk ke pengepul', (tester) async {
     await siapkanLayarFigma(tester);
-    await tampilkan(tester, Rute.lengkapiPenjualan('t1'));
-    cocokkanPosisi(tester, const {
-      'Lengkapi Penjualan': Offset(78, 54),
-      'Isi setelah pengepul memberi kabar hasil jual': Offset(78, 84),
-      'Sawi': Offset(86, 159),
-      'Menunggu Penjualan': Offset(86, 182),
-      'Panen 03 Nov 2026 · 120 kg · No. PJ-011': Offset(32, 209),
-      'Tanggal terjual': Offset(17, 253),
-      'Kamis, 5 Nov 2026': Offset(66, 307),
-      'Berat yang terjual': Offset(17, 367),
-      '118': Offset(66, 421),
-      'kg': Offset(340.5, 421),
-      'Ubah bila beda dari berat panen (120 kg)': Offset(17, 475),
-      'Harga jual per kg': Offset(17, 513),
-      'Rp 5.200': Offset(66, 567),
-      '/kg': Offset(332.4, 567),
-      'Harga yang diterima dari pengepul': Offset(17, 621),
-      'Rp 613.600': Offset(233.7, 678),
-      'Setelah disimpan, status menjadi Menunggu Pembayaran sampai uang dari pengepul dicatat.': Offset(45, 739),
-      'Simpan Penjualan': Offset(139.5, 786.5),
-    });
+    await tampilkan(tester, Rute.catatPengambilan('t1'));
+    for (final teks in [
+      'Catat Pengambilan',
+      'Isi saat pengepul mengambil sayur',
+      'Sawi',
+      'Di Stok',
+      'Panen 03 Nov 2026 · 120 kg · No. PJ-011',
+      'Sisa stok 120 kg',
+      'Nama pengepul',
+      'Tanggal diambil',
+      'Berat yang diambil',
+      'Harga jual per kg',
+      'Paling banyak 120 kg (sisa stok)',
+      'Simpan Pengambilan',
+    ]) {
+      expect(find.text(teks), findsOneWidget, reason: teks);
+    }
+    final store = Provider.of<AppStore>(tester.element(find.text('Sawi')), listen: false);
+
+    // Data contoh mengisi Pak Dadang, 118 kg, Rp 5.200 (seperti di Figma): total Rp 613.600.
+    expect(find.text('Rp 613.600'), findsOneWidget);
+    await tester.tap(find.text('Simpan Pengambilan'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+
+    final t = store.cariTransaksi('t1')!;
+    expect(t.pengambilan.single.pengepul, 'Pak Dadang');
+    expect(t.stokKg, 2);
+    expect(t.totalPenjualan, 613600);
+    expect(store.piutangDari('pak dadang')!.totalSisa, 414000 + 613600);
+  });
+
+  testWidgets('M09 Catat Pengambilan menolak berat lebih dari sisa stok', (tester) async {
+    await siapkanLayarFigma(tester);
+    await tampilkan(tester, Rute.catatPengambilan('t1'));
+    await tester.enterText(find.byType(TextField).at(1), '121');
+    await tester.tap(find.text('Simpan Pengambilan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Isi berat antara 1 dan 120 kg (sisa stok)'), findsOneWidget);
+    final store = Provider.of<AppStore>(tester.element(find.text('Sawi')), listen: false);
+    expect(store.cariTransaksi('t1')!.pengambilan, isEmpty);
   });
 
   testWidgets('M10 Catat Pembayaran → M14 sesuai Figma', (tester) async {
     await siapkanLayarFigma(tester);
-    await tampilkan(tester, Rute.catatPembayaran('t3'));
+    await tampilkan(tester, Rute.catatPembayaran('pt3'));
     cocokkanPosisi(tester, const {
       'Catat Pembayaran': Offset(78, 54),
       'Boleh dicicil atau langsung lunas': Offset(78, 84),
-      'Kangkung': Offset(85, 158),
+      'Kangkung · Pak Ujang': Offset(85, 158),
       'Dibayar Sebagian': Offset(85, 181),
       'Sisa yang belum dibayar': Offset(31, 204),
       'Sudah dibayar Rp 200.000 dari Rp 320.000': Offset(31, 288),

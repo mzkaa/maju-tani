@@ -230,7 +230,6 @@ class _MasukScreenState extends State<MasukScreen> {
       warnaGaris: const Color(0xD9FFFFFF), // putih 85%
       bayangan: const [],
       sorotan: null,
-      kaburKaca: 16,
       onTap: onTap,
       child: Row(
         children: [

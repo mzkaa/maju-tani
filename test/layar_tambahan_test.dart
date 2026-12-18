@@ -44,8 +44,8 @@ void main() {
     await _uji(t, Rute.notifikasi, const {
       'Semua (3)': Offset(26, 152),
       'Belum dibaca (2)': Offset(128, 153),
-      'Sawi 120 kg belum ada harga jual': Offset(81, 206),
-      'Tekan untuk lengkapi penjualan · 2 hari lalu': Offset(81, 246),
+      'Sawi 120 kg belum ada yang ambil': Offset(81, 206),
+      'Tekan untuk catat pengambilan · 2 hari lalu': Offset(81, 246),
       'Bayam Rp 414.000 belum dibayar': Offset(81, 319),
       'Pak Dadang · sudah 4 hari': Offset(81, 359),
       'Pembayaran Kangkung masuk': Offset(81, 416.5),
@@ -85,12 +85,13 @@ void main() {
       'Tanggal panen': Offset(14, 191),
       '30 Okt 2026': Offset(63, 245),
       'Berat panen': Offset(14, 302),
-      'Pengepul': Offset(14, 413),
-      'Pak Ujang': Offset(63, 467),
-      'DATA PENJUALAN': Offset(14, 524),
-      'Tanggal terjual': Offset(14, 573),
+      'DATA PENGAMBILAN': Offset(14, 413),
+      'Hasil jual': Offset(14, 428),
+      'Pengepul': Offset(14, 462),
+      'Pak Ujang': Offset(63, 516),
+      'Tanggal diambil': Offset(14, 573),
       '01 Nov 2026': Offset(63, 627),
-      'Berat terjual': Offset(14, 684),
+      'Berat diambil': Offset(14, 684),
       'Harga jual per kg': Offset(14, 795),
       'Rp 4.000': Offset(63, 849),
       'Perubahan akan dicatat': Offset(81, 919),
@@ -236,7 +237,7 @@ void main() {
   });
 
   testWidgets('M28 Nota Pembayaran', (t) async {
-    await _uji(t, Rute.notaPembayaran('t3'), const {
+    await _uji(t, Rute.notaPembayaran('pt3'), const {
       'NOTA PEMBAYARAN': Offset(31, 159),
       'No. NP-2026-1102 · 2 Nov 2026': Offset(31, 186),
       'Pengepul': Offset(31, 219),

@@ -28,23 +28,42 @@ class UbahTransaksiScreen extends StatefulWidget {
   State<UbahTransaksiScreen> createState() => _UbahTransaksiScreenState();
 }
 
+class _FormAmbil {
+  _FormAmbil(this.asal, this.tanggal)
+    : pengepul = TextEditingController(text: asal.pengepul ?? ''),
+      berat = TextEditingController(text: '${asal.beratKg}'),
+      harga = TextEditingController(text: Format.rupiah(asal.hargaPerKg));
+
+  final Pengambilan asal;
+  DateTime tanggal;
+  final TextEditingController pengepul;
+  final TextEditingController berat;
+  final TextEditingController harga;
+  String? galatBerat;
+  String? galatHarga;
+
+  void dispose() {
+    for (final c in [pengepul, berat, harga]) {
+      c.dispose();
+    }
+  }
+}
+
 class _UbahTransaksiScreenState extends State<UbahTransaksiScreen> {
   late final AppStore _store = context.read<AppStore>();
   late final Transaksi? _awal = _store.cariTransaksi(widget.id);
   late DateTime _tanggalPanen = _awal?.tanggalPanen ?? _store.hariIni;
-  late DateTime? _tanggalJual = _awal?.tanggalJual;
   late final _beratPanen = TextEditingController(text: '${_awal?.beratPanenKg ?? ''}');
-  late final _pengepul = TextEditingController(text: _awal?.pembeli ?? '');
-  late final _beratJual = TextEditingController(text: '${_awal?.beratTerjualKg ?? ''}');
-  late final _harga = TextEditingController(text: _awal?.hargaPerKg == null ? '' : Format.rupiah(_awal!.hargaPerKg!));
+  late final List<_FormAmbil> _ambil = [
+    for (final a in _awal?.pengambilan ?? const <Pengambilan>[]) _FormAmbil(a, a.tanggal),
+  ];
   String? _galatPanen;
-  String? _galatJual;
-  String? _galatHarga;
 
   @override
   void dispose() {
-    for (final c in [_beratPanen, _pengepul, _beratJual, _harga]) {
-      c.dispose();
+    _beratPanen.dispose();
+    for (final f in _ambil) {
+      f.dispose();
     }
     super.dispose();
   }
@@ -63,40 +82,48 @@ class _UbahTransaksiScreenState extends State<UbahTransaksiScreen> {
   Future<void> _simpan(Transaksi t) async {
     // Berat harus angka bulat: "91,5" ditolak, bukan dibaca 915.
     final panen = int.tryParse(_beratPanen.text.trim());
-    final jual = int.tryParse(_beratJual.text.trim());
-    final harga = Format.angka(_harga.text);
     final panenSalah = panen == null || panen <= 0;
-    String? galatJual;
-    String? galatHarga;
-    if (t.sudahDijual) {
-      final tanggalJual = _tanggalJual;
-      if (jual == null || jual <= 0 || (!panenSalah && jual > panen)) {
-        galatJual = panenSalah ? 'Isi berat terjual' : 'Isi berat antara 1 dan ${Format.kg(panen)}';
-      } else if (tanggalJual != null && DateUtils.dateOnly(tanggalJual).isBefore(DateUtils.dateOnly(_tanggalPanen))) {
-        galatJual = 'Tanggal terjual tidak boleh sebelum tanggal panen';
+    var salah = panenSalah;
+    var diambil = 0;
+    final hasil = <Pengambilan>[];
+    for (final f in _ambil) {
+      final berat = int.tryParse(f.berat.text.trim());
+      final harga = Format.angka(f.harga.text);
+      f.galatBerat = null;
+      f.galatHarga = null;
+      if (berat == null || berat <= 0) {
+        f.galatBerat = 'Isi berat yang diambil';
+      } else if (DateUtils.dateOnly(f.tanggal).isBefore(DateUtils.dateOnly(_tanggalPanen))) {
+        f.galatBerat = 'Tanggal diambil tidak boleh sebelum tanggal panen';
+      } else {
+        diambil += berat;
+        if (!panenSalah && diambil > panen) {
+          f.galatBerat = 'Total yang diambil melebihi berat panen (${Format.kg(panen)})';
+        }
       }
       if (harga == null || harga <= 0) {
-        galatHarga = 'Isi harga jual per kg';
-      } else if (galatJual == null && jual! * harga < t.totalDibayar) {
-        // Total penjualan tidak boleh di bawah uang yang sudah diterima.
-        galatHarga = 'Total jadi lebih kecil dari yang sudah dibayar (${Format.rupiah(t.totalDibayar)})';
+        f.galatHarga = 'Isi harga jual per kg';
+      } else if (f.galatBerat == null && berat! * harga < f.asal.totalDibayar) {
+        // Total tagihan tidak boleh di bawah uang yang sudah diterima.
+        f.galatHarga = 'Total jadi lebih kecil dari yang sudah dibayar (${Format.rupiah(f.asal.totalDibayar)})';
+      }
+      if (f.galatBerat != null || f.galatHarga != null) {
+        salah = true;
+      } else {
+        final nama = f.pengepul.text.trim();
+        hasil.add(
+          f.asal.copyWith(
+            pengepul: () => nama.isEmpty ? null : nama,
+            tanggal: f.tanggal,
+            beratKg: berat,
+            hargaPerKg: harga,
+          ),
+        );
       }
     }
-    setState(() {
-      _galatPanen = panenSalah ? 'Isi berat panen dalam kg' : null;
-      _galatJual = galatJual;
-      _galatHarga = galatHarga;
-    });
-    if (panenSalah || galatJual != null || galatHarga != null) return;
-    _store.ubahTransaksi(
-      t.id,
-      tanggalPanen: _tanggalPanen,
-      beratPanenKg: panen,
-      pembeli: _pengepul.text.trim().isEmpty ? null : _pengepul.text.trim(),
-      tanggalJual: _tanggalJual,
-      beratTerjualKg: jual,
-      hargaPerKg: harga,
-    );
+    setState(() => _galatPanen = panenSalah ? 'Isi berat panen dalam kg' : null);
+    if (salah) return;
+    _store.ubahTransaksi(t.id, tanggalPanen: _tanggalPanen, beratPanenKg: panen!, pengambilan: hasil);
     await tampilkanBerhasil(context, 'Perubahan tersimpan');
     if (mounted) context.kembali();
   }
@@ -144,34 +171,37 @@ class _UbahTransaksiScreenState extends State<UbahTransaksiScreen> {
                   akhiran: Text('kg', style: AppText.akhiranIsian),
                   galat: _galatPanen,
                 ),
-                IsianKaca(label: 'Pengepul', ikon: Ikon.user, controller: _pengepul),
-                if (t.sudahDijual) ...[
-                  const JudulKecil(label: 'DATA PENJUALAN', judul: 'Hasil jual'),
+                for (final (i, f) in _ambil.indexed) ...[
+                  JudulKecil(
+                    label: 'DATA PENGAMBILAN',
+                    judul: _ambil.length == 1 ? 'Hasil jual' : 'Pengambilan ke-${i + 1}',
+                  ),
+                  IsianKaca(label: 'Pengepul', ikon: Ikon.user, controller: f.pengepul),
                   IsianKaca(
-                    label: 'Tanggal terjual',
+                    label: 'Tanggal diambil',
                     ikon: Ikon.calendar,
-                    nilaiTetap: Format.tanggal(_tanggalJual ?? _store.hariIni),
+                    nilaiTetap: Format.tanggal(f.tanggal),
                     onTap: () async {
-                      final d = await _pilih(_tanggalJual ?? _store.hariIni, terawal: _tanggalPanen);
-                      if (d != null) setState(() => _tanggalJual = d);
+                      final d = await _pilih(f.tanggal, terawal: _tanggalPanen);
+                      if (d != null) setState(() => f.tanggal = d);
                     },
                   ),
                   IsianKaca(
-                    label: 'Berat terjual',
+                    label: 'Berat diambil',
                     ikon: Ikon.scale,
-                    controller: _beratJual,
+                    controller: f.berat,
                     keyboardType: TextInputType.number,
                     akhiran: Text('kg', style: AppText.akhiranIsian),
-                    galat: _galatJual,
+                    galat: f.galatBerat,
                   ),
                   IsianKaca(
                     label: 'Harga jual per kg',
                     ikon: Ikon.tag,
-                    controller: _harga,
+                    controller: f.harga,
                     keyboardType: TextInputType.number,
                     inputFormatters: const [FormatRupiahInput()],
                     akhiran: Text('/kg', style: AppText.akhiranIsian),
-                    galat: _galatHarga,
+                    galat: f.galatHarga,
                   ),
                 ],
                 const KotakKaca(

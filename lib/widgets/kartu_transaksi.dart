@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../data/format.dart';
 import '../models/transaksi.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_shadows.dart';
 import '../theme/app_text.dart';
 import 'app_icon.dart';
 import 'badge_status.dart';
@@ -29,6 +30,7 @@ class KartuTransaksi extends StatelessWidget {
     return KotakKaca(
       radius: 18,
       padding: const EdgeInsets.fromLTRB(12, 12, 10, 12),
+      bayangan: AppShadows.ringan, // kartu ini berulang dalam daftar panjang
       onTap: onTap,
       label: '${t.komoditas}, ${t.status.label}, $angka, $keteranganAngka',
       child: Row(

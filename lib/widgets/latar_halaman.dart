@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 
 import '../theme/app_colors.dart';
@@ -32,24 +34,55 @@ class Gumpalan extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // RepaintBoundary: gambarnya tidak pernah berubah, jadi digambar sekali lalu dipakai ulang.
     return IgnorePointer(
-      child: CustomPaint(size: Size.square(ukuran), painter: _GumpalanPainter(warna, blur / 2)),
+      child: RepaintBoundary(
+        child: CustomPaint(size: Size.square(ukuran), painter: _GumpalanPainter(warna, blur / 2)),
+      ),
     );
   }
 }
 
+/// Lingkaran dengan tepi buram, digambar dengan gradien radial (bukan `MaskFilter.blur` yang mahal).
+/// Transparansi di tiap jarak dari pusat mengikuti kurva blur Gaussian pada lingkaran: Φ((jari − jarak) / σ).
 class _GumpalanPainter extends CustomPainter {
   const _GumpalanPainter(this.warna, this.sigma);
 
   final Color warna;
   final double sigma;
 
+  static const _jangkauanSigma = 2.5; // di luar ini blur praktis sudah hilang
+  static const _titik = 12;
+
+  /// Fungsi sebaran normal baku (hampiran erf Abramowitz–Stegun 7.1.26).
+  static double _phi(double x) {
+    final t = 1 / (1 + 0.3275911 * (x.abs() / math.sqrt2));
+    final y =
+        1 -
+        (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) *
+            t *
+            math.exp(-x * x / 2);
+    return x >= 0 ? 0.5 * (1 + y) : 0.5 * (1 - y);
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
+    final jari = size.width / 2;
+    final luar = jari + _jangkauanSigma * sigma;
+    final warnaStops = <Color>[];
+    final posisi = <double>[];
+    for (var i = 0; i <= _titik; i++) {
+      final f = i / _titik;
+      final alfa = i == _titik ? 0.0 : _phi((jari - f * luar) / sigma);
+      warnaStops.add(warna.withValues(alpha: warna.a * alfa));
+      posisi.add(f);
+    }
     final paint = Paint()
-      ..color = warna
-      ..maskFilter = MaskFilter.blur(BlurStyle.normal, sigma);
-    canvas.drawCircle(size.center(Offset.zero), size.width / 2, paint);
+      ..shader = RadialGradient(
+        colors: warnaStops,
+        stops: posisi,
+      ).createShader(Rect.fromCircle(center: size.center(Offset.zero), radius: luar));
+    canvas.drawCircle(size.center(Offset.zero), luar, paint);
   }
 
   @override

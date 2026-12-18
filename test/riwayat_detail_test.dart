@@ -38,7 +38,7 @@ void main() {
       'Perjalanan transaksi': Offset(36, 501),
       '1. Panen dicatat': Offset(80, 550),
       '30 Okt 2026, 16:20': Offset(80, 580),
-      '80 kg, ditimbang Pak Ujang': Offset(80, 606),
+      '80 kg': Offset(80, 606),
       '2. Penjualan dilengkapi': Offset(80, 671),
       '01 Nov 2026, 09:10': Offset(80, 701),
       'Terjual 80 kg × Rp 4.000 = Rp 320.000': Offset(80, 727),

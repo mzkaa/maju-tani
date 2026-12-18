@@ -1,5 +1,7 @@
+import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart';
 
 import '../theme/app_gradients.dart';
@@ -10,8 +12,10 @@ import 'sorotan_dalam.dart';
 /// cahaya di tepi atas, bayangan lembut, dan blur latar.
 ///
 /// Catatan: efek "Glass" Figma juga membiaskan (refraksi) latar di tepi
-/// kotak. Flutter tidak punya efek itu, jadi di sini diganti blur latar
-/// dengan kekuatan yang sama ([kaburKaca] = radius frost di Figma).
+/// kotak. Flutter tidak punya efek itu. Blur latar ([kaburKaca] = radius frost di Figma)
+/// hanya dipasang di kotak yang menutupi isi yang menggulir di belakangnya (nav bawah, bilah
+/// tombol): `BackdropFilter` mahal, dan di atas latar gradien lembut hasilnya hampir sama
+/// dengan putih semi-transparan biasa.
 class KotakKaca extends StatelessWidget {
   const KotakKaca({
     super.key,
@@ -30,7 +34,7 @@ class KotakKaca extends StatelessWidget {
     this.sorotan = const Color(0xB3FFFFFF), // putih 70%, y 1
     this.sorotanDy = 1,
     this.sorotanBlur = 0,
-    this.kaburKaca = 10,
+    this.kaburKaca,
     this.onTap,
     this.label,
   });
@@ -61,7 +65,7 @@ class KotakKaca extends StatelessWidget {
   final double sorotanDy;
   final double sorotanBlur;
 
-  /// Radius frost efek Glass Figma. `null` = tanpa blur latar.
+  /// Radius frost efek Glass Figma. `null` (bawaan) = tanpa blur latar; pakai hemat.
   final double? kaburKaca;
   final VoidCallback? onTap;
 
@@ -108,10 +112,10 @@ class KotakKaca extends StatelessWidget {
       );
     }
 
-    kotak = DecoratedBox(
-      decoration: BoxDecoration(borderRadius: bulat, boxShadow: bayangan ?? AppShadows.kartu),
-      child: kotak,
-    );
+    final daftarBayangan = bayangan ?? AppShadows.kartu;
+    if (daftarBayangan.isNotEmpty) {
+      kotak = CustomPaint(painter: _BayanganLuar(bulat, daftarBayangan), child: kotak);
+    }
 
     if (onTap == null) return kotak;
     return Semantics(
@@ -120,6 +124,38 @@ class KotakKaca extends StatelessWidget {
       child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: onTap, child: kotak),
     );
   }
+}
+
+/// Bayangan yang hanya tampak di luar bentuk kotak. `BoxShadow` biasa juga tergambar di bawah kotak, sehingga
+/// pada kotak putih semi-transparan terlihat sebagai kotak gelap di dalam kartu bila tidak ada blur latar.
+class _BayanganLuar extends CustomPainter {
+  const _BayanganLuar(this.radius, this.bayangan);
+
+  final BorderRadius radius;
+  final List<BoxShadow> bayangan;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final kotak = Offset.zero & size;
+    final bentuk = radius.toRRect(kotak);
+    var jangkauan = 0.0;
+    for (final b in bayangan) {
+      jangkauan = math.max(jangkauan, b.blurSigma * 3 + b.spreadRadius.abs() + b.offset.distance);
+    }
+    final luar = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(kotak.inflate(jangkauan))
+      ..addRRect(bentuk);
+    canvas.save();
+    canvas.clipPath(luar);
+    for (final b in bayangan) {
+      canvas.drawRRect(bentuk.shift(b.offset).inflate(b.spreadRadius), b.toPaint());
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_BayanganLuar old) => old.radius != radius || !listEquals(old.bayangan, bayangan);
 }
 
 /// Menggambar garis cahaya dalam lalu garis tepi (di dalam bentuk, seperti stroke "Inside" Figma).

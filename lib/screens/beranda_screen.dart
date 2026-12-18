@@ -44,7 +44,10 @@ class _Sapaan extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final store = context.watch<AppStore>();
+    // select: header hanya dibangun ulang bila sapaan, nama, atau titik notifikasi berubah.
+    final sapaan = context.select<AppStore, String>((s) => Format.sapaan(s.hariIni));
+    final nama = context.select<AppStore, String>((s) => s.namaPemilik);
+    final adaNotifBaru = context.select<AppStore, bool>((s) => s.notifikasi.any((n) => !n.dibaca));
     return Padding(
       padding: const EdgeInsets.only(left: 24, right: 24, top: 56),
       child: Align(
@@ -64,8 +67,8 @@ class _Sapaan extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(Format.sapaan(store.hariIni), style: AppText.sapaan),
-                    Text(store.namaPemilik, style: AppText.namaPengguna),
+                    Text(sapaan, style: AppText.sapaan),
+                    Text(nama, style: AppText.namaPengguna),
                   ],
                 ),
               ),
@@ -78,7 +81,7 @@ class _Sapaan extends StatelessWidget {
                   children: [
                     const AppIcon(Ikon.bell, size: 26, color: Color(0xFFFFFFFF)),
                     // Titik di pojok lonceng, hanya bila ada notifikasi belum dibaca.
-                    if (store.notifikasi.any((n) => !n.dibaca))
+                    if (adaNotifBaru)
                       const Positioned(
                         right: -2,
                         top: -2,
@@ -121,7 +124,6 @@ class _TombolHeader extends StatelessWidget {
         warnaGaris: const Color(0x80FFFFFF), // putih 50%
         bayangan: const [],
         sorotan: null,
-        kaburKaca: 4,
         label: label,
         onTap: onTap,
         child: Center(child: child),
@@ -198,7 +200,7 @@ class _ChipTanggal extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hariIni = context.select<AppStore, DateTime>((s) => s.hariIni);
+    final tanggal = context.select<AppStore, String>((s) => Format.tanggalPanjang(s.hariIni));
     return KotakKaca(
       radius: 16,
       padding: const EdgeInsets.fromLTRB(12, 8, 10, 8),
@@ -207,13 +209,12 @@ class _ChipTanggal extends StatelessWidget {
       tebalGaris: 1.5,
       bayangan: const [],
       sorotan: null,
-      kaburKaca: 4,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           const AppIcon(Ikon.calendar, size: 20, color: AppColors.ikonHijau),
           const SizedBox(width: 8),
-          Text(Format.tanggalPanjang(hariIni), style: AppText.tanggal),
+          Text(tanggal, style: AppText.tanggal),
         ],
       ),
     );
@@ -228,8 +229,10 @@ class _KartuSaldo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final store = context.watch<AppStore>();
-    final sisa = store.belumDibayar;
+    // select: kartu hanya dibangun ulang bila salah satu angkanya berubah.
+    final (uangMasuk, persen, sisa, panenKg) = context.select<AppStore, (int, double, int, int)>(
+      (s) => (s.uangMasuk, s.persenSudahMasuk, s.belumDibayar, s.hasilPanenKg),
+    );
     return KotakKaca(
       radius: 21,
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
@@ -237,7 +240,7 @@ class _KartuSaldo extends StatelessWidget {
         children: [
           Row(
             children: [
-              CincinPersen(persen: store.persenSudahMasuk),
+              CincinPersen(persen: persen),
               const SizedBox(width: 16),
               Expanded(
                 child: Column(
@@ -248,7 +251,7 @@ class _KartuSaldo extends StatelessWidget {
                     FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
-                      child: Text(Format.rupiah(store.uangMasuk), style: AppText.angkaSaldo.copyWith(fontSize: 24)),
+                      child: Text(Format.rupiah(uangMasuk), style: AppText.angkaSaldo.copyWith(fontSize: 24)),
                     ),
                     const SizedBox(height: 10),
                     _SisaTagihan(sisa: sisa),
@@ -266,7 +269,7 @@ class _KartuSaldo extends StatelessWidget {
               const SizedBox(width: 8),
               Text('Hasil panen', style: AppText.legenda),
               const Spacer(),
-              Text(Format.kg(store.hasilPanenKg), style: AppText.gaya(15, FontWeight.w800, AppColors.teksUtama)),
+              Text(Format.kg(panenKg), style: AppText.gaya(15, FontWeight.w800, AppColors.teksUtama)),
             ],
           ),
         ],
@@ -276,6 +279,7 @@ class _KartuSaldo extends StatelessWidget {
 }
 
 /// Satu baris sisa tagihan (warna oranye = lintasan cincin), atau tanda lunas bila tidak ada sisa.
+/// Diketuk membuka Piutang Pengepul (M32).
 class _SisaTagihan extends StatelessWidget {
   const _SisaTagihan({required this.sisa});
 
@@ -284,24 +288,45 @@ class _SisaTagihan extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final lunas = sisa <= 0;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: (lunas ? AppColors.hijau : AppColors.oranyeGaris).withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: lunas
-          ? Text('Semua sudah dibayar', style: AppText.gaya(12, FontWeight.w700, AppColors.hijau))
-          : Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(text: Format.rupiah(sisa), style: AppText.gaya(12, FontWeight.w800, AppColors.oranyeAngka)),
-                  TextSpan(text: ' belum dibayar', style: AppText.gaya(12, FontWeight.w500, AppColors.oranyeAngka)),
-                ],
+    final warna = lunas ? AppColors.hijau : AppColors.oranyeAngka;
+    return Semantics(
+      button: true,
+      label: lunas
+          ? 'Semua sudah dibayar. Lihat piutang pengepul'
+          : '${Format.rupiah(sisa)} belum dibayar. Lihat piutang pengepul',
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => context.push(Rute.piutang),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(10, 5, 6, 5),
+          decoration: BoxDecoration(
+            color: (lunas ? AppColors.hijau : AppColors.oranyeGaris).withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: lunas
+                    ? Text('Semua sudah dibayar', style: AppText.gaya(12, FontWeight.w700, warna))
+                    : Text.rich(
+                        TextSpan(
+                          children: [
+                            TextSpan(text: Format.rupiah(sisa), style: AppText.gaya(12, FontWeight.w800, warna)),
+                            TextSpan(text: ' belum dibayar', style: AppText.gaya(12, FontWeight.w500, warna)),
+                          ],
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
               ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
+              const SizedBox(width: 2),
+              AppIcon(Ikon.chevronRight, size: 14, color: warna),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -317,8 +342,8 @@ class _Seksi extends StatelessWidget {
     final store = context.watch<AppStore>();
     final tugas = store.perluDiurus.take(3).toList();
 
-    final belumDijual = store.pertamaDenganStatus({StatusTransaksi.menungguPenjualan});
-    final belumLunas = store.pertamaDenganStatus({StatusTransaksi.menungguPembayaran, StatusTransaksi.dibayarSebagian});
+    final berstok = store.panenBerstok;
+    final belumLunas = store.piutangPengepul.firstOrNull?.catatan.first.ambil;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -326,14 +351,14 @@ class _Seksi extends StatelessWidget {
         const JudulSeksi(judul: 'Mau catat apa?'),
         const SizedBox(height: 12),
         _MenuCepat(
-          jumlahMenungguHarga: store.jumlahStatus(StatusTransaksi.menungguPenjualan),
+          jumlahMenungguHarga: berstok.length,
           jumlahBelumLunas: store.jumlahBelumLunas,
-          // Satu catatan belum dijual: langsung ke isian harga. Lebih dari satu: pilih dulu di Riwayat.
-          onLengkapiHarga: belumDijual == null
+          // Satu panen di stok: langsung ke isian pengambilan. Lebih dari satu: pilih dulu di layar Stok.
+          onLengkapiHarga: berstok.isEmpty
               ? null
-              : store.jumlahStatus(StatusTransaksi.menungguPenjualan) > 1
-              ? () => context.go(Rute.riwayatBelumDijual)
-              : () => context.push(Rute.lengkapiPenjualan(belumDijual.id)),
+              : berstok.length > 1
+              ? () => context.push(Rute.stok)
+              : () => context.push(Rute.catatPengambilan(berstok.first.id)),
           onCatatBayaran: belumLunas == null ? null : () => context.push(Rute.catatPembayaran(belumLunas.id)),
         ),
         const SizedBox(height: 28),
@@ -376,7 +401,7 @@ class _Seksi extends StatelessWidget {
           warnaIkon: AppColors.biruIkon,
           latarIkon: AppColors.biruLatar,
           judul: '${t.komoditas} ${Format.kg(t.beratPanenKg)}',
-          keterangan: 'Belum ada harga jual · ${Format.tanggalPendek(t.tanggalPanen)}',
+          keterangan: 'Masih di stok · ${Format.tanggalPendek(t.tanggalPanen)}',
           onTap: () => context.push(Rute.tindakan(t)),
         );
       case StatusTransaksi.menungguPembayaran:
@@ -425,9 +450,9 @@ class _MenuCepat extends StatelessWidget {
             child: _KartuMenu(
               ikon: Ikon.tag,
               warnaIkon: AppColors.biruIkon,
-              judul: 'Lengkapi Harga',
+              judul: 'Catat Pengambilan',
               jumlah: jumlahMenungguHarga,
-              artiJumlah: 'menunggu harga',
+              artiJumlah: 'panen di stok',
               onTap: onLengkapiHarga,
             ),
           ),

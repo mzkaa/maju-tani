@@ -146,7 +146,7 @@ void main() {
     expect(store.cariTransaksi(id)!.beratPanenKg, 45);
 
     // Versi lama di server tidak menimpa perubahan HP yang lebih baru.
-    store.lengkapiPenjualan(id, tanggal: DateTime.now(), beratKg: 45, hargaPerKg: 3000);
+    store.catatPengambilan(id, tanggal: DateTime.now(), beratKg: 45, hargaPerKg: 3000);
     await store.selesaiMenyimpan;
     server.transaksi[id] = (data: catatan(id, berat: 99, sayur: 'Sawi'), diubah: DateTime(2026));
     await store.sinkronkan();

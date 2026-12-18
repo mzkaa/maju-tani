@@ -38,6 +38,15 @@ class PilihSayurScreen extends StatefulWidget {
 class _PilihSayurScreenState extends State<PilihSayurScreen> {
   bool _galat = false;
 
+  /// Membuka form Tambah Komoditas (M13); sayur yang baru ditambahkan langsung terpilih.
+  Future<void> _tambahSayur() async {
+    final store = context.read<AppStore>();
+    final lama = {for (final k in store.komoditas) k.nama};
+    await context.push(Rute.tambahKomoditas);
+    final baru = store.komoditasAktif.where((k) => !lama.contains(k.nama)).firstOrNull;
+    if (baru != null) store.ubahDraft((d) => d.komoditas = baru.nama);
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = context.watch<AppStore>();
@@ -51,7 +60,7 @@ class _PilihSayurScreenState extends State<PilihSayurScreen> {
     return KerangkaHalaman(
       header: const HeaderRingkas(
         judul: 'Catat Hasil Panen',
-        keterangan: 'Isi setelah sayur ditimbang pengepul',
+        keterangan: 'Hasil panen masuk ke stok dulu',
         kiri: TombolKembali(),
       ),
       bilahBawah: BilahTombol(
@@ -66,7 +75,7 @@ class _PilihSayurScreenState extends State<PilihSayurScreen> {
           if (_galat && !store.sayurDraftSah)
             Text(
               store.komoditasAktif.isEmpty
-                  ? 'Belum ada sayur aktif. Tambahkan atau aktifkan dulu di menu Komoditas.'
+                  ? 'Belum ada sayur aktif. Ketuk "Tambah sayur" di bawah, atau aktifkan di menu Komoditas.'
                   : 'Pilih dulu sayur yang dipanen.',
               style: AppText.pesanBantuan.copyWith(color: AppColors.galat),
             ),
@@ -85,11 +94,50 @@ class _PilihSayurScreenState extends State<PilihSayurScreen> {
                       dipilih: k.nama == dipilih,
                       onTap: () => store.ubahDraft((d) => d.komoditas = k.nama),
                     ),
+                  _TambahSayur(lebar: lebar, onTap: _tambahSayur),
                 ],
               );
             },
           ),
-          const CatatanBiru('Sayur tidak ada di daftar? Tambahkan dulu di menu Komoditas.'),
+          const CatatanBiru('Sayur tidak ada di daftar? Ketuk "Tambah sayur" di atas.'),
+        ],
+      ),
+    );
+  }
+}
+
+/// Ubin "Tambah sayur" di akhir daftar pilihan: membuka form Tambah Komoditas.
+class _TambahSayur extends StatelessWidget {
+  const _TambahSayur({required this.lebar, required this.onTap});
+
+  final double lebar;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return KotakKaca(
+      radius: 18,
+      width: lebar,
+      height: 104,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      onTap: onTap,
+      label: 'Tambah sayur baru',
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            alignment: Alignment.center,
+            decoration: const BoxDecoration(color: AppColors.headerTengah, shape: BoxShape.circle),
+            child: const AppIcon(Ikon.plus, size: 22, color: Color(0xFFFFFFFF)),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'Tambah sayur',
+            style: AppText.gaya(15, FontWeight.w800, AppColors.hijauTuaAlt),
+            textAlign: TextAlign.center,
+          ),
         ],
       ),
     );
@@ -191,13 +239,11 @@ class BeratTanggalScreen extends StatefulWidget {
 class _BeratTanggalScreenState extends State<BeratTanggalScreen> {
   late final AppStore _store = context.read<AppStore>();
   late final _berat = TextEditingController(text: _store.draftPanen.beratKg?.toString() ?? '');
-  late final _pengepul = TextEditingController(text: _store.draftPanen.pengepul);
   String? _galatBerat;
 
   @override
   void dispose() {
     _berat.dispose();
-    _pengepul.dispose();
     super.dispose();
   }
 
@@ -219,10 +265,7 @@ class _BeratTanggalScreenState extends State<BeratTanggalScreen> {
       return;
     }
     setState(() => _galatBerat = null);
-    _store.ubahDraft((d) {
-      d.beratKg = berat;
-      d.pengepul = _pengepul.text;
-    });
+    _store.ubahDraft((d) => d.beratKg = berat);
     FocusScope.of(context).unfocus();
     context.push(Rute.catatPanenPeriksa);
   }
@@ -262,17 +305,10 @@ class _BeratTanggalScreenState extends State<BeratTanggalScreen> {
             ikon: Ikon.scale,
             controller: _berat,
             keyboardType: TextInputType.number,
-            textInputAction: TextInputAction.next,
-            akhiran: Text('kg', style: AppText.akhiranIsian),
-            bantuan: 'Lihat angka di timbangan pengepul',
-            galat: _galatBerat,
-          ),
-          IsianKaca(
-            label: 'Nama pengepul (boleh dikosongkan)',
-            ikon: Ikon.truck,
-            controller: _pengepul,
             textInputAction: TextInputAction.done,
-            akhiran: const AppIcon(Ikon.chevronDown, size: 24, color: AppColors.teksKedua),
+            akhiran: Text('kg', style: AppText.akhiranIsian),
+            bantuan: 'Berat hasil panen yang masuk ke stok',
+            galat: _galatBerat,
           ),
         ],
       ),
@@ -294,7 +330,6 @@ class PeriksaPanenScreen extends StatelessWidget {
       ('Sayur', d.komoditas),
       ('Tanggal panen', Format.hariTanggal(d.tanggal)),
       ('Berat', Format.kg(d.beratKg ?? 0)),
-      ('Pengepul', d.pengepul.trim().isEmpty ? '-' : d.pengepul.trim()),
     ];
 
     return KerangkaHalaman(
@@ -325,9 +360,7 @@ class PeriksaPanenScreen extends StatelessWidget {
               ],
             ),
           ),
-          const CatatanBiru(
-            'Harga jual diisi nanti, setelah pengepul menjual sayur di pasar. Status awal: Menunggu Penjualan.',
-          ),
+          const CatatanBiru('Panen masuk ke stok. Pengepul dan harga dicatat nanti, saat ada pengepul yang mengambil.'),
         ],
       ),
     );
@@ -409,7 +442,7 @@ class PanenTersimpanScreen extends StatelessWidget {
               MunculBertahap(
                 jeda: const Duration(milliseconds: 450),
                 child: Text(
-                  '${t.komoditas} ${Format.kg(t.beratPanenKg)}, panen ${Format.hariTanggalTanpaKoma(t.tanggalPanen)}, sudah masuk ke Riwayat.',
+                  '${t.komoditas} ${Format.kg(t.beratPanenKg)}, panen ${Format.hariTanggalTanpaKoma(t.tanggalPanen)}, sudah masuk ke stok.',
                   style: AppText.keteranganKartu,
                   textAlign: TextAlign.center,
                 ),
@@ -419,7 +452,7 @@ class PanenTersimpanScreen extends StatelessWidget {
                 jeda: const Duration(milliseconds: 550),
                 child: KartuStatusGelap(
                   status: t.status,
-                  catatan: 'Nanti, setelah ada kabar harga dari pengepul, tekan "Lengkapi Penjualan" di Beranda.',
+                  catatan: 'Saat ada pengepul yang mengambil, tekan "Catat Pengambilan" di Beranda atau buka Stok.',
                 ),
               ),
             ],

@@ -35,7 +35,9 @@ class Ringkasan {
   int get belumDibayar => totalPenjualan - sudahDibayar;
   int get hasilPanenKg => transaksi.fold(0, (s, t) => s + t.beratPanenKg);
   int get terjualKg => _terjual.fold(0, (s, t) => s + t.beratTerjualKg!);
-  int get menungguKg => transaksi.where((t) => !t.sudahDijual).fold(0, (s, t) => s + t.beratPanenKg);
+
+  /// Masih di stok (belum diambil pengepul).
+  int get menungguKg => transaksi.fold(0, (s, t) => s + t.stokKg);
   int get rataRataPerKg => terjualKg == 0 ? 0 : (totalPenjualan / terjualKg).round();
 
   /// Nama sayur yang masih punya tagihan, mis. ["Bayam", "Kangkung"].

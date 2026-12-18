@@ -5,7 +5,14 @@ import '../theme/app_layout.dart';
 /// Isi layar formulir di bawah "Header ringkas": jarak atas 128 + 14,
 /// tepi 17, jarak antar-bagian [jarak], dan jarak bawah untuk bilah tombol.
 class IsiFormulir extends StatelessWidget {
-  const IsiFormulir({super.key, required this.bawah, required this.jarak, required this.children, this.tepi = 17});
+  const IsiFormulir({
+    super.key,
+    required this.bawah,
+    required this.jarak,
+    required this.children,
+    this.tepi = 17,
+    this.bagianAtasDaftar = false,
+  });
 
   /// Jarak bawah isi (agar tidak tertutup bilah tombol).
   final double bawah;
@@ -15,6 +22,9 @@ class IsiFormulir extends StatelessWidget {
   final double tepi;
   final List<Widget> children;
 
+  /// Dipakai sebagai [KerangkaHalaman.daftar]`.isi`: tanpa jarak bawah, karena daftar di bawahnya mengatur jaraknya sendiri.
+  final bool bagianAtasDaftar;
+
   @override
   Widget build(BuildContext context) {
     return Padding(
@@ -22,7 +32,7 @@ class IsiFormulir extends StatelessWidget {
         tepi,
         128 + 14 + AppLayout.ekstraAtas(context),
         tepi,
-        17 + bawah + AppLayout.ekstraBawah(context),
+        bagianAtasDaftar ? 0 : 17 + bawah + AppLayout.ekstraBawah(context),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

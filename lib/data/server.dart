@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/komoditas.dart';
@@ -79,14 +80,14 @@ class Server {
     final t = await _sb.from('transaksi').select();
     final k = await _sb.from('komoditas').select().order('urutan');
     return (
-      transaksi: [for (final r in t) (data: _keTransaksi(r), diubah: DateTime.parse(r['diubah'] as String))],
+      transaksi: [for (final r in t) (data: keTransaksi(r), diubah: DateTime.parse(r['diubah'] as String))],
       komoditas: [for (final r in k) (data: _keKomoditas(r), diubah: DateTime.parse(r['diubah'] as String))],
     );
   }
 
   Future<void> unggahTransaksi(List<Berwaktu<Transaksi>> daftar) async {
     if (daftar.isEmpty) return;
-    await _sb.from('transaksi').upsert([for (final b in daftar) _dariTransaksi(b)], onConflict: 'owner_id,id');
+    await _sb.from('transaksi').upsert([for (final b in daftar) dariTransaksi(b)], onConflict: 'owner_id,id');
   }
 
   /// [urutan] = posisi komoditas di daftar HP.
@@ -116,7 +117,8 @@ class Server {
     await _sb.from('transaksi').update({'komoditas': baru}).eq('komoditas', lama);
   }
 
-  static Map<String, Object?> _dariTransaksi(Berwaktu<Transaksi> b) {
+  @visibleForTesting
+  static Map<String, Object?> dariTransaksi(Berwaktu<Transaksi> b) {
     final t = b.data;
     return {
       'id': t.id,
@@ -124,6 +126,7 @@ class Server {
       'komoditas': t.komoditas,
       'tanggal_panen': _iso(t.tanggalPanen),
       'berat_panen_kg': t.beratPanenKg,
+      // Kolom penjualan lama tetap diisi (ringkasan semua pengambilan) agar cocok dengan skema lama.
       'tanggal_jual': _iso(t.tanggalJual),
       'berat_terjual_kg': t.beratTerjualKg,
       'harga_per_kg': t.hargaPerKg,
@@ -131,25 +134,70 @@ class Server {
       'pembayaran': [
         for (final p in t.pembayaran) {'tanggal': _iso(p.tanggal), 'jumlah': p.jumlah},
       ],
+      // Sumber yang dipakai: daftar pengambilan beserta pembayarannya.
+      'pengambilan': [
+        for (final a in t.pengambilan)
+          {
+            'id': a.id,
+            'pengepul': a.pengepul,
+            'tanggal': _iso(a.tanggal),
+            'berat_kg': a.beratKg,
+            'harga_per_kg': a.hargaPerKg,
+            'pembayaran': [
+              for (final p in a.pembayaran) {'tanggal': _iso(p.tanggal), 'jumlah': p.jumlah},
+            ],
+          },
+      ],
       'diubah': _iso(b.diubah),
     };
   }
 
-  static Transaksi _keTransaksi(Map<String, dynamic> r) => Transaksi(
-    id: r['id'] as String,
-    nomor: r['nomor'] as String,
-    komoditas: r['komoditas'] as String,
-    tanggalPanen: _tanggal(r['tanggal_panen'])!,
-    beratPanenKg: r['berat_panen_kg'] as int,
-    tanggalJual: _tanggal(r['tanggal_jual']),
-    beratTerjualKg: r['berat_terjual_kg'] as int?,
-    hargaPerKg: r['harga_per_kg'] as int?,
-    pembeli: r['pembeli'] as String?,
-    pembayaran: [
-      for (final p in (r['pembayaran'] as List? ?? const []))
-        Pembayaran(tanggal: _tanggal(p['tanggal'])!, jumlah: p['jumlah'] as int),
-    ],
-  );
+  static List<Pembayaran> _bayar(Object? daftar) => [
+    for (final p in (daftar as List? ?? const []))
+      Pembayaran(tanggal: _tanggal(p['tanggal'])!, jumlah: p['jumlah'] as int),
+  ];
+
+  @visibleForTesting
+  static Transaksi keTransaksi(Map<String, dynamic> r) {
+    final id = r['id'] as String;
+    final daftar = r['pengambilan'] as List?;
+    final List<Pengambilan> pengambilan;
+    if (daftar != null && daftar.isNotEmpty) {
+      pengambilan = [
+        for (final a in daftar)
+          Pengambilan(
+            id: a['id'] as String,
+            pengepul: a['pengepul'] as String?,
+            tanggal: _tanggal(a['tanggal'])!,
+            beratKg: a['berat_kg'] as int,
+            hargaPerKg: a['harga_per_kg'] as int,
+            pembayaran: _bayar(a['pembayaran']),
+          ),
+      ];
+    } else if (r['tanggal_jual'] != null && r['berat_terjual_kg'] != null && r['harga_per_kg'] != null) {
+      // Baris lama (sebelum ada pengambilan): satu pengambilan, id sama dengan migrasi di HP.
+      pengambilan = [
+        Pengambilan(
+          id: 'p$id',
+          pengepul: r['pembeli'] as String?,
+          tanggal: _tanggal(r['tanggal_jual'])!,
+          beratKg: r['berat_terjual_kg'] as int,
+          hargaPerKg: r['harga_per_kg'] as int,
+          pembayaran: _bayar(r['pembayaran']),
+        ),
+      ];
+    } else {
+      pengambilan = const [];
+    }
+    return Transaksi(
+      id: id,
+      nomor: r['nomor'] as String,
+      komoditas: r['komoditas'] as String,
+      tanggalPanen: _tanggal(r['tanggal_panen'])!,
+      beratPanenKg: r['berat_panen_kg'] as int,
+      pengambilan: pengambilan,
+    );
+  }
 
   static Komoditas _keKomoditas(Map<String, dynamic> r) => Komoditas(
     nama: r['nama'] as String,

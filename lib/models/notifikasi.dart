@@ -9,6 +9,7 @@ class Notifikasi {
     required this.judul,
     required this.keterangan,
     required this.transaksiId,
+    this.pengambilanId,
     this.dibacaAwal = false,
     this.dibaca = false,
   });
@@ -18,6 +19,9 @@ class Notifikasi {
   final String judul;
   final String keterangan;
   final String transaksiId;
+
+  /// Pengambilan yang dimaksud (tagihan dan pembayaran); null untuk panen yang belum diambil.
+  final String? pengambilanId;
 
   /// Pembayaran masuk dianggap sudah dibaca sejak awal (seperti di Figma).
   final bool dibacaAwal;
@@ -29,6 +33,7 @@ class Notifikasi {
     judul: judul,
     keterangan: keterangan,
     transaksiId: transaksiId,
+    pengambilanId: pengambilanId,
     dibacaAwal: dibacaAwal,
     dibaca: d,
   );

@@ -16,7 +16,7 @@ enum TabUtama { beranda, riwayat, laporan, komoditas }
 /// Nav bawah melayang: dua pil kaca + tombol bulat Catat Panen di tengah.
 ///
 /// Tab yang aktif melebar dan menampilkan namanya. Saat pindah tab, tab lama mengecil dan tab baru
-/// melebar dengan efek karet (memantul). Tiap layar punya nav sendiri, jadi tab terakhir diingat di
+/// melebar dengan efek tertarik sedikit (tanpa memantul). Tiap layar punya nav sendiri, jadi tab terakhir diingat di
 /// [_terakhir] supaya nav di layar baru bisa mulai dari keadaan nav di layar sebelumnya.
 class NavBawah extends StatefulWidget {
   const NavBawah({super.key, required this.aktif});
@@ -30,10 +30,14 @@ class NavBawah extends StatefulWidget {
   State<NavBawah> createState() => _NavBawahState();
 }
 
+/// Kurva melebar: naik cepat, lewat sedikit dari 1, lalu menetap.
+const _tarikan = Cubic(0.25, 0.9, 0.3, 1.08);
+
 class _NavBawahState extends State<NavBawah> with SingleTickerProviderStateMixin {
   late final TabUtama? _dari;
-  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 800));
-  late final _melebar = CurvedAnimation(parent: _c, curve: Curves.elasticOut);
+  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 420));
+  // Melebar cepat, melewati lebar akhir sedikit saja (±3%) lalu menetap halus; tidak memantul berulang.
+  late final _melebar = CurvedAnimation(parent: _c, curve: _tarikan);
   late final _mengecil = CurvedAnimation(parent: _c, curve: Curves.easeOutCubic);
 
   @override
@@ -58,7 +62,7 @@ class _NavBawahState extends State<NavBawah> with SingleTickerProviderStateMixin
     super.dispose();
   }
 
-  /// Seberapa lebar tab [tab] saat ini: 0 = hanya ikon, 1 = ikon + nama (boleh sedikit >1 saat memantul).
+  /// Seberapa lebar tab [tab] saat ini: 0 = hanya ikon, 1 = ikon + nama (boleh sedikit >1 saat tertarik).
   double _lebar(TabUtama tab) {
     final jadi = tab == widget.aktif;
     final tadi = tab == _dari;
@@ -138,6 +142,8 @@ class _Pil extends StatelessWidget {
       radius: 32,
       padding: const EdgeInsets.all(5),
       bayangan: AppShadows.nav,
+      // Tanpa blur latar (BackdropFilter mahal di HP): putih lebih pekat supaya isi yang menggulir di belakang nav tidak mengganggu.
+      warna: const Color(0xE6FFFFFF), // putih 90%
       child: Row(mainAxisSize: MainAxisSize.min, children: [children[0], const SizedBox(width: 4), children[1]]),
     );
   }
@@ -178,7 +184,7 @@ class _ItemNavState extends State<_ItemNav> {
 
   @override
   Widget build(BuildContext context) {
-    final e = widget.lebar.clamp(0.0, 1.3);
+    final e = widget.lebar.clamp(0.0, 1.1);
     final nyala = e.clamp(0.0, 1.0);
     final dipilih = widget.lebar >= 0.5;
     final warnaIkon = Color.lerp(AppColors.ikonNav, AppColors.ikonHijau, nyala)!;
@@ -198,11 +204,11 @@ class _ItemNavState extends State<_ItemNav> {
           ArahTab.arah = dari == null ? 0 : (widget.tab.index - dari.index).sign;
           context.go(_ItemNav._rute[widget.tab]!);
         },
-        // Ditekan: sedikit mengempis, lalu memantul kembali.
+        // Ditekan: sedikit mengempis, lalu kembali halus.
         child: AnimatedScale(
-          scale: _ditekan ? 0.88 : 1,
-          duration: Duration(milliseconds: _ditekan ? 90 : 450),
-          curve: _ditekan ? Curves.easeOut : Curves.elasticOut,
+          scale: _ditekan ? 0.94 : 1,
+          duration: Duration(milliseconds: _ditekan ? 90 : 200),
+          curve: Curves.easeOut,
           child: Container(
             height: 52,
             constraints: const BoxConstraints(minWidth: 52),

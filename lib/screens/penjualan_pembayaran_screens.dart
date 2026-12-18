@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../data/app_store.dart';
 import '../data/format.dart';
+import '../data/piutang.dart';
 import '../data/sample_data.dart';
 import '../models/transaksi.dart';
 import '../router.dart';
@@ -26,9 +27,10 @@ import 'catat_panen_screens.dart';
 
 /// Baris nama sayur + status: ikon status berwarna, nama, dan status kecil (bagian atas kartu info M09/M10).
 class _NamaDanStatus extends StatelessWidget {
-  const _NamaDanStatus(this.t);
+  const _NamaDanStatus({required this.nama, required this.status});
 
-  final Transaksi t;
+  final String nama;
+  final StatusTransaksi status;
 
   @override
   Widget build(BuildContext context) {
@@ -38,17 +40,17 @@ class _NamaDanStatus extends StatelessWidget {
           width: 42,
           height: 42,
           alignment: Alignment.center,
-          decoration: BoxDecoration(color: t.status.latar, borderRadius: BorderRadius.circular(13)),
-          child: AppIcon(t.status.ikon, size: 21, color: t.status.warna),
+          decoration: BoxDecoration(color: status.latar, borderRadius: BorderRadius.circular(13)),
+          child: AppIcon(status.ikon, size: 21, color: status.warna),
         ),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(t.komoditas, style: AppText.gaya(17, FontWeight.w800, AppColors.teksUtama)),
+              Text(nama, style: AppText.gaya(17, FontWeight.w800, AppColors.teksUtama)),
               const SizedBox(height: 2),
-              Text(t.status.label, style: AppText.gaya(12, FontWeight.w600, t.status.warna)),
+              Text(status.label, style: AppText.gaya(12, FontWeight.w600, status.warna)),
             ],
           ),
         ),
@@ -141,20 +143,21 @@ Future<DateTime?> _pilihTanggal(BuildContext context, DateTime awal, DateTime ha
     showDatePicker(context: context, initialDate: awal, firstDate: DateUtils.dateOnly(terawal), lastDate: hariIni);
 
 // ---------------------------------------------------------------------------
-// M09 Lengkapi Penjualan
+// M09 Catat Pengambilan: pengepul mengambil sebagian (atau seluruh) stok panen
 
-class LengkapiPenjualanScreen extends StatefulWidget {
-  const LengkapiPenjualanScreen({super.key, required this.id});
+class CatatPengambilanScreen extends StatefulWidget {
+  const CatatPengambilanScreen({super.key, required this.id});
 
+  /// Id panen yang diambil.
   final String id;
 
   @override
-  State<LengkapiPenjualanScreen> createState() => _LengkapiPenjualanScreenState();
+  State<CatatPengambilanScreen> createState() => _CatatPengambilanScreenState();
 }
 
-class _LengkapiPenjualanScreenState extends State<LengkapiPenjualanScreen> {
+class _CatatPengambilanScreenState extends State<CatatPengambilanScreen> {
   late final AppStore _store = context.read<AppStore>();
-  // Data asli: tanggal terjual terisi tanggal panen (tidak melewati hari ini); tinggal diubah bila beda.
+  // Data asli: tanggal diambil terisi tanggal panen (tidak melewati hari ini); tinggal diubah bila beda.
   // Data contoh: hari ini, seperti di Figma.
   late DateTime _tanggal = _tanggalAwal();
 
@@ -165,11 +168,10 @@ class _LengkapiPenjualanScreenState extends State<LengkapiPenjualanScreen> {
     return DateTime(panen.year, panen.month, panen.day, hariIni.hour, hariIni.minute);
   }
 
-  // Data contoh: isian awal seperti di Figma. Data asli: berat terjual diisi berat panen, tinggal diubah bila beda.
+  late final _pengepul = TextEditingController(text: _store.dataContoh ? SampleData.contohPengepul : '');
+  // Data contoh: isian awal seperti di Figma. Data asli: berat diisi seluruh sisa stok, tinggal diubah bila lebih sedikit.
   late final _berat = TextEditingController(
-    text: _store.dataContoh
-        ? '${SampleData.contohBeratTerjual}'
-        : '${_store.cariTransaksi(widget.id)?.beratPanenKg ?? ''}',
+    text: _store.dataContoh ? '${SampleData.contohBeratTerjual}' : '${_store.cariTransaksi(widget.id)?.stokKg ?? ''}',
   );
   late final _harga = TextEditingController(text: _store.dataContoh ? Format.rupiah(SampleData.contohHargaJual) : '');
   String? _galatBerat;
@@ -178,14 +180,16 @@ class _LengkapiPenjualanScreenState extends State<LengkapiPenjualanScreen> {
   @override
   void initState() {
     super.initState();
-    _berat.addListener(_ulang);
-    _harga.addListener(_ulang);
+    for (final c in [_pengepul, _berat, _harga]) {
+      c.addListener(_ulang);
+    }
   }
 
   void _ulang() => setState(() {});
 
   @override
   void dispose() {
+    _pengepul.dispose();
     _berat.dispose();
     _harga.dispose();
     super.dispose();
@@ -196,32 +200,34 @@ class _LengkapiPenjualanScreenState extends State<LengkapiPenjualanScreen> {
     final berat = int.tryParse(_berat.text.trim());
     final harga = Format.angka(_harga.text);
     setState(() {
-      _galatBerat = (berat == null || berat <= 0 || berat > t.beratPanenKg)
-          ? 'Isi berat antara 1 dan ${Format.kg(t.beratPanenKg)}'
+      _galatBerat = (berat == null || berat <= 0 || berat > t.stokKg)
+          ? 'Isi berat antara 1 dan ${Format.kg(t.stokKg)} (sisa stok)'
           : null;
       _galatHarga = (harga == null || harga <= 0) ? 'Isi harga jual per kg' : null;
     });
     if (_galatBerat != null || _galatHarga != null) return;
-    _store.lengkapiPenjualan(t.id, tanggal: _tanggal, beratKg: berat!, hargaPerKg: harga!);
-    await tampilkanBerhasil(context, 'Penjualan tersimpan');
+    _store.catatPengambilan(t.id, pengepul: _pengepul.text, tanggal: _tanggal, beratKg: berat!, hargaPerKg: harga!);
+    await tampilkanBerhasil(context, 'Pengambilan tersimpan');
     if (mounted) context.go(Rute.riwayat);
   }
 
   @override
   Widget build(BuildContext context) {
-    final t = context.watch<AppStore>().cariTransaksi(widget.id);
+    final store = context.watch<AppStore>();
+    final t = store.cariTransaksi(widget.id);
     final berat = int.tryParse(_berat.text.trim()) ?? 0;
     final harga = Format.angka(_harga.text) ?? 0;
+    final nama = _pengepul.text.trim();
     return KerangkaHalaman(
       header: const HeaderRingkas(
-        judul: 'Lengkapi Penjualan',
-        keterangan: 'Isi setelah pengepul memberi kabar hasil jual',
+        judul: 'Catat Pengambilan',
+        keterangan: 'Isi saat pengepul mengambil sayur',
         kiri: TombolKembali(),
       ),
-      bilahBawah: t == null
+      bilahBawah: t == null || t.stokKg <= 0
           ? null
           : BilahTombol(
-              tombol: [TombolUtama(label: 'Simpan Penjualan', ikon: Ikon.check, onTap: () => _simpan(t))],
+              tombol: [TombolUtama(label: 'Simpan Pengambilan', ikon: Ikon.check, onTap: () => _simpan(t))],
             ),
       isi: t == null
           ? const SizedBox(height: 200)
@@ -235,49 +241,78 @@ class _LengkapiPenjualanScreenState extends State<LengkapiPenjualanScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _NamaDanStatus(t),
+                      _NamaDanStatus(nama: t.komoditas, status: t.status),
                       const SizedBox(height: 10),
                       Text(
                         'Panen ${Format.tanggal(t.tanggalPanen)} · ${Format.kg(t.beratPanenKg)} · No. ${t.nomor}',
                         style: AppText.gaya(12, FontWeight.w500, AppColors.teksKedua),
                       ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Sisa stok ${Format.kg(t.stokKg)}',
+                        style: AppText.gaya(14, FontWeight.w800, AppColors.hijauTuaAlt),
+                      ),
                     ],
                   ),
                 ),
-                IsianKaca(
-                  label: 'Tanggal terjual',
-                  ikon: Ikon.calendar,
-                  nilaiTetap: Format.hariTanggal(_tanggal),
-                  onTap: () async {
-                    final d = await _pilihTanggal(context, _tanggal, _store.hariIni, terawal: t.tanggalPanen);
-                    if (d != null) setState(() => _tanggal = d);
-                  },
-                  akhiran: const AppIcon(Ikon.chevronDown, size: 24, color: AppColors.teksKedua),
-                ),
-                IsianKaca(
-                  label: 'Berat yang terjual',
-                  ikon: Ikon.scale,
-                  controller: _berat,
-                  keyboardType: TextInputType.number,
-                  textInputAction: TextInputAction.next,
-                  akhiran: Text('kg', style: AppText.akhiranIsian),
-                  bantuan: 'Ubah bila beda dari berat panen (${Format.kg(t.beratPanenKg)})',
-                  galat: _galatBerat,
-                ),
-                IsianKaca(
-                  label: 'Harga jual per kg',
-                  ikon: Ikon.tag,
-                  controller: _harga,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: const [FormatRupiahInput()],
-                  akhiran: Text('/kg', style: AppText.akhiranIsian),
-                  bantuan: 'Harga yang diterima dari pengepul',
-                  galat: _galatHarga,
-                ),
-                _KartuTotal(berat: berat, harga: harga),
-                const CatatanBiru(
-                  'Setelah disimpan, status menjadi Menunggu Pembayaran sampai uang dari pengepul dicatat.',
-                ),
+                if (t.stokKg <= 0)
+                  const CatatanBiru('Stok panen ini sudah habis diambil. Tidak ada lagi yang bisa dicatat.')
+                else ...[
+                  IsianKaca(
+                    label: 'Nama pengepul',
+                    ikon: Ikon.user,
+                    controller: _pengepul,
+                    textInputAction: TextInputAction.next,
+                    bantuan: 'Boleh dikosongkan',
+                  ),
+                  if (store.namaPengepul.isNotEmpty)
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      children: [
+                        for (final n in store.namaPengepul.take(4))
+                          _PilihanCepat(
+                            teks: n,
+                            aktif: Piutang.kunci(n) == Piutang.kunci(nama),
+                            onTap: () => _pengepul.text = n,
+                          ),
+                      ],
+                    ),
+                  IsianKaca(
+                    label: 'Tanggal diambil',
+                    ikon: Ikon.calendar,
+                    nilaiTetap: Format.hariTanggal(_tanggal),
+                    onTap: () async {
+                      final d = await _pilihTanggal(context, _tanggal, _store.hariIni, terawal: t.tanggalPanen);
+                      if (d != null) setState(() => _tanggal = d);
+                    },
+                    akhiran: const AppIcon(Ikon.chevronDown, size: 24, color: AppColors.teksKedua),
+                  ),
+                  IsianKaca(
+                    label: 'Berat yang diambil',
+                    ikon: Ikon.scale,
+                    controller: _berat,
+                    keyboardType: TextInputType.number,
+                    textInputAction: TextInputAction.next,
+                    akhiran: Text('kg', style: AppText.akhiranIsian),
+                    bantuan: 'Paling banyak ${Format.kg(t.stokKg)} (sisa stok)',
+                    galat: _galatBerat,
+                  ),
+                  IsianKaca(
+                    label: 'Harga jual per kg',
+                    ikon: Ikon.tag,
+                    controller: _harga,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: const [FormatRupiahInput()],
+                    akhiran: Text('/kg', style: AppText.akhiranIsian),
+                    bantuan: 'Harga yang disepakati dengan pengepul',
+                    galat: _galatHarga,
+                  ),
+                  _KartuTotal(berat: berat, harga: harga),
+                  const CatatanBiru(
+                    'Setelah disimpan, stok panen berkurang dan tagihan pengepul masuk ke catatan pembayaran.',
+                  ),
+                ],
               ],
             ),
     );
@@ -300,7 +335,7 @@ class _CatatPembayaranScreenState extends State<CatatPembayaranScreen> {
   late final AppStore _store = context.read<AppStore>();
   late DateTime _tanggal = _store.hariIni;
   // Awalnya "Lunas semua": jumlah = sisa tagihan.
-  late final _jumlah = TextEditingController(text: Format.rupiah(_store.cariTransaksi(widget.id)?.sisaTagihan ?? 0))
+  late final _jumlah = TextEditingController(text: Format.rupiah(_store.cariPengambilan(widget.id)?.ambil.sisa ?? 0))
     ..addListener(() => setState(() {}));
   String? _galat;
 
@@ -310,10 +345,10 @@ class _CatatPembayaranScreenState extends State<CatatPembayaranScreen> {
     super.dispose();
   }
 
-  void _simpan(Transaksi t) {
+  void _simpan(Pengambilan t) {
     final jumlah = Format.angka(_jumlah.text);
-    if (jumlah == null || jumlah <= 0 || jumlah > t.sisaTagihan) {
-      setState(() => _galat = 'Isi antara Rp 1 dan ${Format.rupiah(t.sisaTagihan)}');
+    if (jumlah == null || jumlah <= 0 || jumlah > t.sisa) {
+      setState(() => _galat = 'Isi antara Rp 1 dan ${Format.rupiah(t.sisa)}');
       return;
     }
     _store.catatPembayaran(t.id, tanggal: _tanggal, jumlah: jumlah);
@@ -322,9 +357,10 @@ class _CatatPembayaranScreenState extends State<CatatPembayaranScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final t = context.watch<AppStore>().cariTransaksi(widget.id);
+    final g = context.watch<AppStore>().cariPengambilan(widget.id);
+    final t = g?.ambil;
     final jumlah = Format.angka(_jumlah.text) ?? 0;
-    final lunasSemua = t != null && jumlah == t.sisaTagihan;
+    final lunasSemua = t != null && jumlah == t.sisa;
     final statusNanti = lunasSemua ? StatusTransaksi.lunas : StatusTransaksi.dibayarSebagian;
 
     return KerangkaHalaman(
@@ -350,14 +386,17 @@ class _CatatPembayaranScreenState extends State<CatatPembayaranScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _NamaDanStatus(t),
+                      _NamaDanStatus(
+                        nama: '${g!.komoditas}${t.pengepul == null ? '' : ' · ${t.pengepul}'}',
+                        status: t.status,
+                      ),
                       const SizedBox(height: 6),
                       Text('Sisa yang belum dibayar', style: AppText.labelSisa),
                       const SizedBox(height: 6),
-                      Text(Format.rupiah(t.sisaTagihan), style: AppText.angkaSisa.copyWith(color: t.status.warna)),
+                      Text(Format.rupiah(t.sisa), style: AppText.angkaSisa.copyWith(color: t.status.warna)),
                       const SizedBox(height: 6),
                       Text(
-                        'Sudah dibayar ${Format.rupiah(t.totalDibayar)} dari ${Format.rupiah(t.totalPenjualan)}',
+                        'Sudah dibayar ${Format.rupiah(t.totalDibayar)} dari ${Format.rupiah(t.total)}',
                         style: AppText.isiKartu,
                       ),
                     ],
@@ -368,12 +407,7 @@ class _CatatPembayaranScreenState extends State<CatatPembayaranScreen> {
                   ikon: Ikon.calendar,
                   nilaiTetap: Format.hariTanggal(_tanggal),
                   onTap: () async {
-                    final d = await _pilihTanggal(
-                      context,
-                      _tanggal,
-                      _store.hariIni,
-                      terawal: t.tanggalJual ?? t.tanggalPanen,
-                    );
+                    final d = await _pilihTanggal(context, _tanggal, _store.hariIni, terawal: t.tanggal);
                     if (d != null) setState(() => _tanggal = d);
                   },
                   akhiran: const AppIcon(Ikon.chevronDown, size: 24, color: AppColors.teksKedua),
@@ -390,7 +424,7 @@ class _CatatPembayaranScreenState extends State<CatatPembayaranScreen> {
                         _PilihanCepat(
                           teks: 'Lunas semua',
                           aktif: lunasSemua,
-                          onTap: () => _jumlah.text = Format.rupiah(t.sisaTagihan),
+                          onTap: () => _jumlah.text = Format.rupiah(t.sisa),
                         ),
                         _PilihanCepat(teks: 'Sebagian dulu', aktif: !lunasSemua, onTap: () => _jumlah.clear()),
                       ],
@@ -403,7 +437,7 @@ class _CatatPembayaranScreenState extends State<CatatPembayaranScreen> {
                   controller: _jumlah,
                   keyboardType: TextInputType.number,
                   inputFormatters: const [FormatRupiahInput()],
-                  bantuan: 'Paling banyak ${Format.rupiah(t.sisaTagihan)} (sisa tagihan)',
+                  bantuan: 'Paling banyak ${Format.rupiah(t.sisa)} (sisa tagihan)',
                   galat: _galat,
                 ),
                 KotakLembut(
@@ -478,7 +512,8 @@ class PembayaranTersimpanScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = context.watch<AppStore>().cariTransaksi(id);
+    final g = context.watch<AppStore>().cariPengambilan(id);
+    final t = g?.ambil;
     final bayar = t == null || t.pembayaran.isEmpty ? null : t.pembayaran.last;
 
     return KerangkaHalaman(
@@ -487,7 +522,11 @@ class PembayaranTersimpanScreen extends StatelessWidget {
         tombol: [
           TombolUtama(label: 'Kembali ke Beranda', ikon: Ikon.home, onTap: () => context.go(Rute.beranda)),
           TombolGaris(label: 'Lihat & Cetak Nota', onTap: () => context.push(Rute.notaPembayaran(id))),
-          TombolGaris(label: 'Lihat Rincian', ikon: Ikon.fileText, onTap: () => context.push(Rute.detail(id))),
+          TombolGaris(
+            label: 'Lihat Rincian',
+            ikon: Ikon.fileText,
+            onTap: () => context.push(Rute.detail(g?.panen.id ?? id)),
+          ),
         ],
       ),
       isi: Padding(
@@ -506,8 +545,8 @@ class PembayaranTersimpanScreen extends StatelessWidget {
               MunculBertahap(
                 jeda: const Duration(milliseconds: 450),
                 child: Text(
-                  '${t.komoditas}: uang ${Format.rupiah(bayar.jumlah)} diterima ${Format.tanggalSingkat(bayar.tanggal)}. '
-                  '${t.status == StatusTransaksi.lunas ? 'Semua sudah dibayar.' : 'Sisa ${Format.rupiah(t.sisaTagihan)}.'}',
+                  '${g!.komoditas}: uang ${Format.rupiah(bayar.jumlah)} diterima ${Format.tanggalSingkat(bayar.tanggal)}. '
+                  '${t.status == StatusTransaksi.lunas ? 'Semua sudah dibayar.' : 'Sisa ${Format.rupiah(t.sisa)}.'}',
                   style: AppText.keteranganKartu,
                   textAlign: TextAlign.center,
                 ),

@@ -697,7 +697,9 @@ class NotaPembayaranScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final store = context.watch<AppStore>();
-    final t = store.cariTransaksi(id);
+    // [id] = pengambilan; nota hanya memuat pengambilan itu (bukan pengambilan lain dari panen yang sama).
+    final g = store.cariPengambilan(id);
+    final t = g?.panen.copyWith(pengambilan: [g.ambil]);
     final adaNota = t != null && t.pembayaran.isNotEmpty;
     return KerangkaHalaman(
       header: const HeaderRingkas(

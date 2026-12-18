@@ -20,7 +20,7 @@ const _posisiFigma = <String, Offset>{
   'Mau catat apa?': Offset(20, 420.5),
   'Perlu diurus': Offset(20, 608.5),
   'Harga Sawi per kg': Offset(20, 887.5),
-  'Lengkapi Harga': Offset(29, 525.5),
+  'Catat Pengambilan': Offset(29, 525.5),
   'Catat Bayaran': Offset(150.3, 525.5),
   'Lihat semua': Offset(277, 612.5),
   'Sawi 120 kg': Offset(85, 663.5),

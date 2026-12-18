@@ -45,7 +45,7 @@ abstract final class SampleData {
       tanggalPanen: DateTime(2026, 11, 3, 15, 40),
       beratPanenKg: 120,
     ),
-    Transaksi(
+    Transaksi.terjual(
       id: 't2',
       nomor: 'PJ-010',
       komoditas: 'Bayam',
@@ -56,7 +56,7 @@ abstract final class SampleData {
       hargaPerKg: 4500,
       pembeli: 'Pak Dadang',
     ),
-    Transaksi(
+    Transaksi.terjual(
       id: 't3',
       nomor: 'PJ-009',
       komoditas: 'Kangkung',
@@ -68,7 +68,7 @@ abstract final class SampleData {
       pembeli: 'Pak Ujang',
       pembayaran: [Pembayaran(tanggal: DateTime(2026, 11, 2, 14, 5), jumlah: 200000)],
     ),
-    Transaksi(
+    Transaksi.terjual(
       id: 't4',
       nomor: 'PJ-008',
       komoditas: 'Selada',
@@ -80,7 +80,7 @@ abstract final class SampleData {
       pembeli: 'Bu Euis',
       pembayaran: [Pembayaran(tanggal: DateTime(2026, 10, 29, 10, 0), jumlah: 406000)],
     ),
-    Transaksi(
+    Transaksi.terjual(
       id: 't5',
       nomor: 'PJ-007',
       komoditas: 'Daun Bawang',
@@ -92,7 +92,7 @@ abstract final class SampleData {
       pembeli: 'Pak Asep',
       pembayaran: [Pembayaran(tanggal: DateTime(2026, 10, 23, 8, 45), jumlah: 360000)],
     ),
-    Transaksi(
+    Transaksi.terjual(
       id: 't6',
       nomor: 'PJ-006',
       komoditas: 'Sawi',

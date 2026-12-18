@@ -28,13 +28,18 @@ void main() {
     store.ubahDraft((d) {
       d.komoditas = 'Bayam';
       d.beratKg = 50;
-      d.pengepul = 'Pak Dadang';
     });
     final id = store.simpanPanen();
     final bulanLalu = DateTime(store.hariIni.year, store.hariIni.month, 0);
-    store.lengkapiPenjualan(id, tanggal: bulanLalu, beratKg: 50, hargaPerKg: 4000); // Rp200.000
+    final ambil = store.catatPengambilan(
+      id,
+      pengepul: 'Pak Dadang',
+      tanggal: bulanLalu,
+      beratKg: 50,
+      hargaPerKg: 4000,
+    )!; // Rp200.000
     expect(store.persenSudahMasuk, 0);
-    store.catatPembayaran(id, tanggal: bulanLalu, jumlah: 50000);
+    store.catatPembayaran(ambil, tanggal: bulanLalu, jumlah: 50000);
     expect(store.uangMasuk, 0); // belum ada uang masuk bulan ini...
     expect(store.persenSudahMasuk, 0.25); // ...tapi cincin tetap menunjukkan 25% sudah dibayar.
   });
@@ -47,16 +52,21 @@ void main() {
     pertama.ubahDraft((d) {
       d.komoditas = 'Bayam';
       d.beratKg = 50;
-      d.pengepul = 'Pak Dadang';
     });
     final id = pertama.simpanPanen();
-    pertama.lengkapiPenjualan(id, tanggal: pertama.hariIni, beratKg: 48, hargaPerKg: 4000);
-    pertama.catatPembayaran(id, tanggal: pertama.hariIni, jumlah: 100000);
+    final ambil = pertama.catatPengambilan(
+      id,
+      pengepul: 'Pak Dadang',
+      tanggal: pertama.hariIni,
+      beratKg: 48,
+      hargaPerKg: 4000,
+    )!;
+    pertama.catatPembayaran(ambil, tanggal: pertama.hariIni, jumlah: 100000);
     pertama.tambahKomoditas(const Komoditas(nama: 'Tomat'));
     pertama.ubahKomoditas('Bayam', const Komoditas(nama: 'Bayam Hijau'));
     pertama.aturUkuranHuruf(UkuranHuruf.sangatBesar);
     pertama.aturUkuranTampilan(UkuranTampilan.kecil);
-    pertama.tandaiDibaca('bayar-$id');
+    pertama.tandaiDibaca('bayar-$ambil');
     await pertama.selesaiMenyimpan;
 
     final kedua = await buka();
@@ -76,7 +86,6 @@ void main() {
   test('Draft Catat Panen kosong dan riwayat harga dari penjualan', () async {
     final store = await buka();
     expect(store.draftPanen.beratKg, isNull);
-    expect(store.draftPanen.pengepul, '');
     expect(store.sayurHargaBeranda, isNull);
   });
 
@@ -187,7 +196,7 @@ void main() {
     await tester.pumpWidget(
       ChangeNotifierProvider.value(
         value: store,
-        child: MaterialApp.router(routerConfig: buatRouter(awal: Rute.lengkapiPenjualan(id))),
+        child: MaterialApp.router(routerConfig: buatRouter(awal: Rute.catatPengambilan(id))),
       ),
     );
     await tester.pump();
@@ -195,7 +204,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('Lengkapi Penjualan: tanggal terjual terisi tanggal panen', (tester) async {
+  testWidgets('Catat Pengambilan: tanggal diambil terisi tanggal panen', (tester) async {
     await siapkanLayarFigma(tester);
     final store = (await tester.runAsync(buka))!;
     await tester.runAsync(() => store.buatAkun('pemilik', 'panen2026'));
@@ -209,7 +218,7 @@ void main() {
     await tester.pumpWidget(
       ChangeNotifierProvider.value(
         value: store,
-        child: MaterialApp.router(routerConfig: buatRouter(awal: Rute.lengkapiPenjualan(id))),
+        child: MaterialApp.router(routerConfig: buatRouter(awal: Rute.catatPengambilan(id))),
       ),
     );
     await tester.pump();
@@ -217,7 +226,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('Lengkapi Harga di Beranda: satu catatan langsung ke isian, lebih dari satu pilih dulu di Riwayat', (
+  testWidgets('Catat Pengambilan di Beranda: satu panen langsung ke isian, lebih dari satu pilih dulu di Stok', (
     tester,
   ) async {
     await siapkanLayarFigma(tester);
@@ -239,20 +248,58 @@ void main() {
         ),
       );
       await tester.pump();
-      await tester.tap(find.text('Lengkapi Harga'));
+      await tester.tap(find.text('Catat Pengambilan'));
       await tester.pumpAndSettle();
     }
 
     panen('Selada');
     await bukaBeranda();
-    expect(find.text('Lengkapi Penjualan'), findsOneWidget);
+    expect(find.text('Simpan Pengambilan'), findsOneWidget);
 
     panen('Bayam');
     await bukaBeranda();
-    expect(find.text('Lengkapi Penjualan'), findsNothing);
-    expect(find.text('Belum dijual (2)'), findsOneWidget);
+    expect(find.text('Simpan Pengambilan'), findsNothing);
+    expect(find.text('Stok Sayur'), findsOneWidget);
     expect(find.text('Selada'), findsWidgets);
     expect(find.text('Bayam'), findsWidgets);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  test('Satu panen diambil beberapa pengepul: stok, tagihan, dan pembayaran tersimpan dan dimuat ulang', () async {
+    final pertama = await buka();
+    pertama.ubahDraft((d) {
+      d.komoditas = 'Bayam';
+      d.beratKg = 500;
+    });
+    final id = pertama.simpanPanen();
+    expect(pertama.cariTransaksi(id)!.stokKg, 500);
+    expect(pertama.piutangPengepul, isEmpty); // panen di stok belum jadi piutang
+
+    final a = pertama.catatPengambilan(
+      id,
+      pengepul: 'Pak A',
+      tanggal: pertama.hariIni,
+      beratKg: 100,
+      hargaPerKg: 4500,
+    )!;
+    final b = pertama.catatPengambilan(id, pengepul: 'Bu B', tanggal: pertama.hariIni, beratKg: 150, hargaPerKg: 5000)!;
+    expect(
+      pertama.catatPengambilan(id, tanggal: pertama.hariIni, beratKg: 251, hargaPerKg: 1),
+      isNull,
+    ); // melebihi sisa 250
+    pertama.catatPembayaran(a, tanggal: pertama.hariIni, jumlah: 450000); // A lunas
+    pertama.catatPembayaran(b, tanggal: pertama.hariIni, jumlah: 250000); // B sebagian
+    await pertama.selesaiMenyimpan;
+
+    final kedua = await buka();
+    final t = kedua.cariTransaksi(id)!;
+    expect(t.pengambilan.map((x) => x.pengepul), ['Pak A', 'Bu B']);
+    expect(t.stokKg, 250);
+    expect(kedua.stokTotalKg, 250);
+    expect(t.totalPenjualan, 450000 + 750000);
+    expect(t.totalDibayar, 700000);
+    expect(kedua.piutangPengepul.map((p) => (p.nama, p.totalSisa)), [('Bu B', 500000)]);
+    expect(kedua.cariPengambilan(a)!.ambil.status, StatusTransaksi.lunas);
+    expect(kedua.cariPengambilan(b)!.ambil.status, StatusTransaksi.dibayarSebagian);
   });
 }

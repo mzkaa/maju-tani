@@ -31,6 +31,13 @@ create table if not exists public.transaksi (
   primary key (owner_id, id)
 );
 
+-- Pengambilan oleh pengepul (satu panen bisa diambil beberapa kali, harga berbeda). Daftar:
+-- [{"id": "...", "pengepul": "Pak Dadang", "tanggal": "...", "berat_kg": 100, "harga_per_kg": 4500,
+--   "pembayaran": [{"tanggal": "...", "jumlah": 50000}]}, ...]
+-- Kolom tanggal_jual, berat_terjual_kg, harga_per_kg, pembeli, dan pembayaran di atas tetap diisi
+-- aplikasi sebagai ringkasan semua pengambilan. Baris lama (pengambilan kosong) dibaca sebagai satu pengambilan.
+alter table public.transaksi add column if not exists pengambilan jsonb not null default '[]'::jsonb;
+
 alter table public.komoditas enable row level security;
 alter table public.transaksi enable row level security;
 

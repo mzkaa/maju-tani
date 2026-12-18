@@ -149,8 +149,8 @@ class AkunScreen extends StatelessWidget {
   }
 
   static const _panduan =
-      '1. Tekan tombol + di bawah untuk mencatat panen.\n'
-      '2. Setelah pengepul menjual, buka "Lengkapi Harga" di Beranda dan isi berat terjual serta harga per kg.\n'
+      '1. Tekan tombol + di bawah untuk mencatat panen. Hasil panen masuk ke stok.\n'
+      '2. Saat pengepul mengambil, buka "Catat Pengambilan" di Beranda (atau menu Stok) dan isi nama pengepul, berat yang diambil, dan harga per kg. Satu panen boleh diambil beberapa kali.\n'
       '3. Saat uang diterima, buka "Catat Bayaran". Cicilan boleh dicatat beberapa kali.\n'
       '4. Lihat ringkasan di menu Laporan, lalu cetak atau unduh sebagai PDF/Excel.\n'
       '5. Cadangkan data secara rutin dari Pengaturan.';

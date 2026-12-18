@@ -2,7 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import 'kotak_kaca.dart';
 
-/// Kotak putih 50% dengan garis putih 85% dan blur latar 16, tanpa bayangan.
+/// Kotak putih 50% dengan garis putih 85%, tanpa bayangan.
 /// Dipakai untuk catatan, bantuan, batang progres, dan isian otomatis.
 class KotakLembut extends StatelessWidget {
   const KotakLembut({super.key, required this.child, this.radius = 16, this.padding = EdgeInsets.zero, this.onTap});
@@ -21,7 +21,6 @@ class KotakLembut extends StatelessWidget {
       warnaGaris: const Color(0xD9FFFFFF), // putih 85%
       bayangan: const [],
       sorotan: null,
-      kaburKaca: 16,
       onTap: onTap,
       child: child,
     );
