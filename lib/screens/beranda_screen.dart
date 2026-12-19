@@ -368,7 +368,7 @@ class _Seksi extends StatelessWidget {
         ),
         const SizedBox(height: 4),
         KartuTugas(tugas: [for (final t in tugas) _barisTugas(context, t)]),
-        // Grafik harga tampil setelah ada penjualan minimal 2 bulan.
+        // Riwayat harga tetap bisa diakses meskipun prediksi belum siap.
         if (store.sayurHargaBeranda case final sayur?) ...[
           // Prakiraan di atas grafik supaya langsung terlihat.
           if (store.prakiraanHarga(sayur) case final harga?) ...[
@@ -377,8 +377,8 @@ class _Seksi extends StatelessWidget {
               sayur: sayur,
               bulan: store.bulanPrakiraan(sayur)!,
               harga: harga.nilai,
-              hargaTerakhir: store.riwayatHarga(sayur).last.hargaPerKg,
-              bulanTerakhir: store.riwayatHarga(sayur).last.bulan,
+              hargaTerakhir: store.dataPrakiraanHarga(sayur).last.hargaPerKg,
+              bulanTerakhir: store.dataPrakiraanHarga(sayur).last.bulan,
               panenKg: store.prakiraanPanen(sayur)?.nilai,
               onTap: () => context.push(Rute.prakiraanSayur(sayur)),
             ),
@@ -386,7 +386,9 @@ class _Seksi extends StatelessWidget {
           const SizedBox(height: 28),
           JudulSeksi(judul: 'Harga $sayur per kg'),
           const SizedBox(height: 12),
-          KartuHarga(riwayat: store.riwayatHarga(sayur), onTap: () => context.push(Rute.riwayatHarga)),
+          KartuHarga(riwayat: store.riwayatHarga(sayur),
+            sementara: store.riwayatHarga(sayur).last.bulan == store.targetPrakiraan,
+            onTap: () => context.push(Rute.riwayatHarga)),
         ],
       ],
     );

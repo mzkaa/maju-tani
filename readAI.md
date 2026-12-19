@@ -4,7 +4,7 @@
 > isi aplikasi, cara kerjanya, lingkungan kerja, masalah yang pernah muncul, dan status terakhir.
 > Panduan pemasangan untuk manusia ada di `README.md`.
 >
-> **Terakhir diperbarui:** 18 Desember 2026
+> **Terakhir diperbarui:** 19 Desember 2026
 >
 > Untuk AI yang membaca: semua isi di sini sudah dicek dengan kode. Yang belum ada di kode ditulis di
 > bagian "Belum tersedia" atau "Keterbatasan", jangan dianggap sebagai fitur.
@@ -47,7 +47,7 @@
 **Masalah yang diselesaikan:** pemilik usaha menjual sayur lewat pengepul. Harga jual baru diketahui setelah
 pengepul menjual ke pasar, dan pembayaran sering dicicil. Aplikasi mencatat alur
 **panen (masuk stok) → pengambilan oleh pengepul → pembayaran**, merekap penjualan per periode dan per sayur, lalu mengolah riwayat harga
-menjadi **prakiraan harga bulan depan**.
+menjadi **prakiraan harga bulan berjalan** (bulan kalender sesudah bulan lengkap terakhir).
 
 **Pengguna:** pemilik usaha; dengan server boleh banyak akun (data terpisah per akun), satu akun masuk per perangkat. Antarmuka berbahasa Indonesia, huruf besar, alur langkah demi langkah.
 
@@ -100,7 +100,8 @@ menjadi **prakiraan harga bulan depan**.
 | `supabase/functions/register-owner/index.ts` | Salinan kode Edge Function `register-owner` yang ter-deploy (banyak akun, nama unik) |
 | `lib/widgets/kartu_prakiraan.dart` | `KartuPrakiraanUtama` (kartu hijau besar, Beranda & M31) dan `KartuPrakiraan` (rincian metode/keandalan, M19 & M31) |
 | `lib/data/piutang.dart` | Hitungan piutang pengepul (`Piutang.hitung`, `PiutangPengepul`), dipakai `AppStore.piutangPengepul` |
-| `lib/data/prakiraan.dart` | Prakiraan bulanan (3 metode + uji mundur MAPE), dipakai untuk harga dan berat panen |
+| `lib/data/prakiraan.dart` | Prakiraan bulanan (4 metode: Naive, rata-rata bergerak, pemulusan eksponensial, tren linear; uji mundur expanding-window, dipilih MAE terkecil, MAPE dilaporkan), untuk harga dan berat panen |
+| `lib/data/riwayat_prakiraan.dart` | `RiwayatPrakiraan`: validasi pengambilan, harga bulanan berbobot kg per **tanggal pengambilan**, dan pemilihan rangkaian bulan lengkap berurutan sebelum bulan target |
 | `lib/data/dokumen.dart` | Laporan PDF/Excel dan nota pembayaran |
 | `lib/data/kata_sandi.dart` | Hash dan pemeriksaan kata sandi |
 | `lib/data/format.dart` | Format rupiah dan tanggal |
@@ -196,12 +197,14 @@ tombol + membuka Catat Panen dengan lingkaran menyebar.
 - **Rekap per Sayur (M20):** "Hal penting" (panen terbanyak, harga tertinggi, paling banyak belum dibayar) dan rincian tiap sayur
   (kali panen, total panen, terjual, rata-rata/kg, belum dibayar); tombol Unduh Tabel (Excel).
 - **Prakiraan Harga (M31, 3 Des 2026):** dibuka dengan mengetuk kartu prakiraan hijau di Beranda (langsung ke tab sayur di kartu).
-  Chip **Semua** + satu chip per sayur yang punya ≥ 2 bulan harga. Tab Semua: satu baris per sayur (bulan yang diramal, harga/kg,
-  Naik/Turun n% dari bulan terakhir); diketuk membuka tab sayur itu. Tab sayur: kartu hijau "Perkiraan harga [sayur] untuk bulan [bulan]",
-  grafik dengan titik prakiraan, lalu rincian (perkiraan panen/pendapatan, metode, data dipakai, keandalan).
+  Chip **Semua** + satu chip per komoditas aktif (kini semua tampil, juga yang datanya belum cukup). Tab Semua: satu baris per sayur
+  (bulan yang diramal, harga/kg, Naik/Turun n% dari bulan terakhir); sayur yang belum siap menampilkan "Prakiraan belum tersedia" + alasannya.
+  Tab sayur: kartu **Kesiapan data** (berapa bulan lengkap tersedia, jumlah penjualan yang dilewati karena tidak valid), lalu kartu hijau
+  "Perkiraan harga [sayur] untuk bulan [bulan]", grafik dengan titik prakiraan, dan rincian (perkiraan panen, **potensi penjualan bruto**,
+  metode, perbandingan MAE/MAPE tiap metode).
 - **Riwayat Harga (M19):** pilih sayur, grafik harga per kg maksimal 6 bulan, catatan harga per bulan, grafik diberi titik prakiraan putus-putus (label bulan bertanda `*`),
-  kartu **Prakiraan** bulan depan (harga, % perubahan, **perkiraan panen kg**, **perkiraan pendapatan** = harga × panen
-  bila data panen ≥ 2 bulan, metode, jumlah data, keandalan).
+  kartu **Prakiraan** bulan berjalan (harga, % perubahan, **perkiraan panen kg**, **potensi penjualan bruto** = harga × panen
+  bila data panen ≥ 2 bulan, metode, jumlah periode uji, MAE/MAPE). Harga bulan berjalan diberi label "sementara" dan tidak dipakai model.
 - **Cetak & Unduh (M25–M27):** pilih jenis dokumen, format PDF/Excel, periode; pratinjau; Cetak / Unduh PDF / Bagikan;
   layar berhasil menampilkan nama file, ukuran, jumlah halaman, tombol Buka File.
 - **Komoditas (M12/M13/M21/M29):** daftar sayur dengan status aktif/nonaktif, tambah, ubah (nama, satuan, aktif), saring aktif/nonaktif.
@@ -278,35 +281,30 @@ migrasi otomatis: catatan yang sudah dijual menjadi satu pengambilan berid `p<id
   HP baru: komoditas bawaan (`diubah` 0) diganti versi server. Ganti nama komoditas dicatat di pengaturan
   `ganti_nama_tertunda` dan dikirim ke server sebelum data lain. Galat sinkronisasi hanya dicatat ke log.
 
-## 8. Prakiraan harga, panen, dan pendapatan (inti "prediksi tren")
+## 8. Prakiraan harga, panen, dan potensi penjualan (inti "prediksi tren")
 
-Data: rata-rata harga jual per kg tiap bulan (jumlah rupiah ÷ jumlah kg terjual, dikelompokkan menurut **bulan tanggal jual**),
-maksimal 6 bulan terakhir yang ada penjualannya. Kode: `lib/data/prakiraan.dart`.
+Diganti dengan versi teman pemilik pada 19 Des 2026 (patch `maju-tani-forecasting`); uraian lengkap ada di `README.md` bagian 7.
 
-| Metode | Rumus |
-|---|---|
-| Rata-rata bergerak 3 bulan | ŷ = (yₙ₋₂ + yₙ₋₁ + yₙ) / 3 |
-| Pemulusan eksponensial (α = 0,5) | S₁ = y₁, Sₜ = α·yₜ + (1−α)·Sₜ₋₁, ŷ = Sₙ |
-| Tren linear (kuadrat terkecil) | b = Σ(x−x̄)(y−ȳ)/Σ(x−x̄)², a = ȳ − b·x̄, ŷ = a + b·n, dengan x = 0…n−1 |
-
-- **Pemilihan metode:** uji mundur, yaitu meramal bulan ke-t (t ≥ 3) dari bulan-bulan sebelumnya lalu dibandingkan dengan harga sebenarnya.
-  Metode dengan **MAPE** terkecil dipakai. MAPE = (100% / m) · Σ |yₜ − ŷₜ| / yₜ.
-- **Keandalan:** MAPE < 5% Tinggi, 5–10% Cukup, ≥ 10% Rendah.
-- **Batas kewajaran (3 Des 2026):** hasil tiap metode dijaga di 80%–120% dari harga terendah–tertinggi di deret (`Prakiraan._ramal`),
-  baik di prakiraan maupun di uji mundur. Penyebabnya: tren linear dari 2 titik (4.000 lalu 2.350) meramal Rp 700/kg.
-- **Aturan data:** 0–1 bulan → tidak ada prakiraan; 2–3 bulan → **rata-rata** saja (bukan tren linear), keandalan "Belum bisa diukur";
-  ≥ 4 bulan → metode terbaik + keandalan.
-- **Contoh README** (Sawi Mei–Okt 2026: 4.200, 4.500, 4.300, 4.600, 4.800, 5.000): rata-rata bergerak Rp 4.800 (MAPE 5,64%),
-  eksponensial Rp 4.816 (5,39%), **tren linear Rp 5.087 (5,24%, dipilih)**.
-- **Contoh di simulator (data contoh 20 Nov 2026):** Sawi Jun–Nov, harga Nov Rp 5.051/kg, prakiraan Des Rp 5.195/kg (+3%),
-  tren linear, 6 bulan, keandalan Tinggi (galat 4,3%).
-- **Prakiraan panen (3 Des 2026):** deret = total `berat_panen_kg` per bulan menurut **bulan tanggal panen**, maksimal 6 bulan;
-  bulan berjalan tidak ikut karena belum lengkap. Memakai 3 metode, uji mundur, dan aturan data yang sama (`Prakiraan.hitung`).
-  Diramal untuk bulan prakiraan harga (sesudah bulan terakhir riwayat harga); bila ada jeda bulan, tren linear memakai
-  parameter `langkah` (rata-rata dan pemulusan hasilnya datar). Kode: `AppStore.riwayatPanen`, `prakiraanPanen`, `bulanPrakiraan`.
-- **Prakiraan pendapatan:** prakiraan harga per kg × prakiraan panen kg, dihitung di kartu M19 (tidak disimpan). Muncul hanya
-  bila data panen ≥ 2 bulan. Tidak ada angka keandalan terpisah untuk pendapatan; yang ditampilkan keandalan harga.
-- **Batasan:** hanya dari harga masa lalu; tidak memperhitungkan musim, cuaca, atau harga pasar; data bulanan sedikit → hasil kasar.
+- **Data harga** (`RiwayatPrakiraan.harga`): tiap **pengambilan** dihitung pada bulan **tanggal pengambilannya sendiri**; harga bulanan =
+  Σ(kg × harga) ÷ Σ kg. Pelunasan tidak memengaruhi harga. Pengambilan dengan berat/harga ≤ 0, atau tanggal di luar rentang tanggal panen
+  s.d. hari ini, dilewati dari analitik saja (catatan asli tetap); jumlahnya ditampilkan di kartu "Kesiapan data".
+- **Target** = bulan kalender berjalan (`AppStore.targetPrakiraan`). Model hanya memakai maksimal 6 **bulan lengkap berurutan** tepat sebelum
+  target (`RiwayatPrakiraan.berurutan`): bulan tanpa catatan memutus rangkaian dan tidak diisi nol. Harga bulan berjalan tampil sebagai
+  "sementara" dan tidak ikut melatih model. Prakiraan panen memakai aturan rangkaian yang sama untuk bulan target yang sama.
+- **Metode** (`lib/data/prakiraan.dart`): Naive (ŷ = yₙ, pembanding), rata-rata bergerak 3 bulan, pemulusan eksponensial (α = 0,5),
+  tren linear. Hasil dibatasi 80%–120% dari nilai terendah–tertinggi data latih (pembatas heuristik; berlaku juga di uji mundur).
+- **Pemilihan:** uji mundur *expanding window* satu bulan ke depan (minimal 2 periode uji; semua metode di periode yang sama); dipilih
+  **MAE terkecil**, seri → Naive. MAPE dilaporkan (aktual 0 masuk MAE, tidak masuk MAPE). Tidak ada lagi label keandalan Tinggi/Cukup/Rendah;
+  kartu menampilkan jumlah bulan uji dan MAE/MAPE tiap metode.
+- **Aturan data (bulan lengkap berurutan):** 0–1 → belum siap (status dijelaskan, riwayat tetap tampil); 2–3 → estimasi rata-rata tanpa
+  metrik; 4–6 → metode MAE terkecil + metrik. `AppStore.statusPrakiraanHarga` menyusun teks status.
+- **Potensi penjualan bruto** = prakiraan harga × prakiraan panen, dengan asumsi semua panen terjual (bukan laba atau kas pasti); dihitung di
+  kartu, tidak disimpan. Muncul bila kedua prakiraan tersedia.
+- **Contoh di simulator (data contoh 5 Nov 2026):** Sawi Mei–Okt, prakiraan Nov **Rp 5.000/kg (Naive)**, MAE Rp 225, MAPE ±4,83% dari 4 periode uji.
+- **Perubahan lain di patch:** `catatPengambilan` menolak harga ≤ 0; Beranda memilih sayur yang prakiraannya siap lebih dulu; grafik harga
+  hanya digambar bila ≥ 2 bulan berurutan; label bulan grafik memakai `Wrap`.
+- **Batasan:** hanya dari data historis transaksi sendiri; tidak memperhitungkan harga pasar, cuaca, musim, atau permintaan; galat uji mundur
+  dipakai untuk memilih metode sehingga bukan evaluasi independen. Hasil prakiraan tidak muncul bila data belum 2 bulan lengkap berurutan.
 
 ## 9. Notifikasi, pengaturan, dan dokumen
 
@@ -374,6 +372,7 @@ Saat `flutter run` berjalan: `r` hot reload, `R` hot restart, `q` berhenti.
 ## 11. Kualitas kode dan test
 
 - **18 Des 2026 (setelah model stok):** `flutter analyze` bersih; `flutter test` lulus semua (112 test).
+- **19 Des 2026 (setelah patch prakiraan):** `flutter analyze` bersih; `flutter test` lulus semua (116 test).
 - **18 Des 2026 (setelah ringan di HP):** `flutter analyze` → *No issues found*; `flutter test` → **102 test lulus** semua.
 - 18 Des 2026 (setelah Piutang Pengepul): 98 test lulus.
 - 3 Des 2026 (setelah prakiraan panen/pendapatan): 82 test lulus.
@@ -418,7 +417,7 @@ Saat `flutter run` berjalan: `r` hot reload, `R` hot restart, `q` berhenti.
 - Belum ada tanda di layar apakah data sudah tersinkron.
 - Laporan menghitung catatan menurut **tanggal panen**, sedangkan "uang masuk" menurut **tanggal pembayaran**. Ini disengaja,
   tapi perlu dijelaskan bila angka keduanya dibandingkan.
-- Prakiraan memakai rata-rata bulanan yang **berbobot kg** dan hanya dari bulan yang ada penjualannya (bulan kosong dilewati).
+- Prakiraan memakai rata-rata bulanan **berbobot kg** per tanggal pengambilan, hanya dari bulan lengkap yang berurutan (bulan kosong memutus rangkaian, tidak dilewati).
 - Excel tidak punya jumlah halaman; dokumen di browser diunduh, bukan dibuka lembar bagikan.
 - `AppStore()` tanpa database = mode data contoh (dipakai test/pratinjau); tanggal "hari ini" di mode itu tetap 5 Nov 2026.
 
@@ -448,6 +447,13 @@ Saat `flutter run` berjalan: `r` hot reload, `R` hot restart, `q` berhenti.
 ## 16. Riwayat perubahan
 
 Catatan terbaru di atas.
+
+- **19 Des 2026**: Fitur **prakiraan diganti dengan patch dari teman pemilik** (`maju-tani-forecasting.patch`, diterapkan bersih dengan `git apply`
+  karena dasarnya sama dengan HEAD): `lib/data/riwayat_prakiraan.dart` baru (validasi + harga per tanggal pengambilan + rangkaian bulan
+  lengkap), `prakiraan.dart` kini 4 metode dengan uji mundur expanding-window dan pemilihan **MAE** (Naive sebagai pembanding), target prakiraan
+  = bulan berjalan, kartu "Kesiapan data", istilah "potensi penjualan bruto". Tanpa perubahan skema SQLite/Supabase. Penyesuaian saya:
+  dua catatan gaya analyzer di `prakiraan.dart` dan `beranda_layout_test.dart` (prakiraan Sawi kini Rp 5.000, sama dengan harga grafik, jadi
+  pencarian teks dibuat tidak ambigu). 116 test lulus (4 baru dari patch).
 
 - **18 Des 2026**: **Blur latar dihapus total** untuk meringankan HP: pil nav bawah (`nav_bawah.dart`, putih 90%) dan bilah tombol bawah
   (`bilah_tombol.dart`, putih 92%) tidak lagi memakai `BackdropFilter`, sehingga tidak ada `BackdropFilter` sama sekali di aplikasi. `performa_test.dart`

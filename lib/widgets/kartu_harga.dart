@@ -11,7 +11,7 @@ import 'kotak_kaca.dart';
 /// Kartu harga per kg: harga terakhir, lencana perubahan, grafik 6 bulan,
 /// dan nama bulan ("Kartu harga" di M02 & M19).
 class KartuHarga extends StatelessWidget {
-  const KartuHarga({super.key, required this.riwayat, this.prakiraan, this.bulanPrakiraan, this.onTap});
+  const KartuHarga({super.key, required this.riwayat, this.prakiraan, this.bulanPrakiraan, this.onTap, this.sementara = false});
 
   final List<HargaBulanan> riwayat;
 
@@ -19,13 +19,18 @@ class KartuHarga extends StatelessWidget {
   final int? prakiraan;
   final DateTime? bulanPrakiraan;
   final VoidCallback? onTap;
+  final bool sementara;
 
   @override
   Widget build(BuildContext context) {
     final nilai = [for (final h in riwayat) h.hargaPerKg];
     final sekarang = nilai.last;
-    final sebelum = nilai[nilai.length - 2];
-    final perubahan = ((sekarang - sebelum) / sebelum * 100).round();
+    final sebelum = nilai.length > 1 ? nilai[nilai.length - 2] : null;
+    final perubahan = sebelum == null || sebelum <= 0 ? null : ((sekarang - sebelum) / sebelum * 100).round();
+    final berurutan = List.generate(riwayat.length - 1, (i) => i).every((i) {
+      final b = riwayat[i].bulan;
+      return riwayat[i + 1].bulan == DateTime(b.year, b.month + 1);
+    });
 
     return KotakKaca(
       radius: 19,
@@ -48,18 +53,26 @@ class KartuHarga extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 10),
-              _LencanaPerubahan(persen: perubahan),
+              if (perubahan != null && berurutan && !sementara) _LencanaPerubahan(persen: perubahan),
             ],
           ),
+          if (sementara)
+            Text('Harga bulan berjalan (sementara)', style: AppText.sedang13Samar),
           const SizedBox(height: 12),
-          GrafikGaris(nilai: nilai, prakiraan: prakiraan),
+          if (nilai.length >= 2 && berurutan)
+            GrafikGaris(nilai: nilai, prakiraan: prakiraan)
+          else
+            Text(nilai.length < 2 ? 'Grafik membutuhkan minimal 2 bulan data.'
+              : 'Ada bulan tanpa catatan; grafik berurutan belum tersedia.', style: AppText.sedang13Samar),
           const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 6,
+            runSpacing: 4,
             children: [
               for (final (i, h) in riwayat.indexed)
                 Text(
-                  Format.bulanPendek(h.bulan),
+                  '${Format.bulanPendek(h.bulan)}${sementara && i == riwayat.length - 1 ? '~' : ''}',
                   style: i == riwayat.length - 1 && prakiraan == null ? AppText.bulanGrafikAktif : AppText.bulanGrafik,
                 ),
               if (prakiraan != null && bulanPrakiraan != null)

@@ -52,7 +52,7 @@ class _RiwayatHargaScreenState extends State<RiwayatHargaScreen> {
             KotakKaca(
               radius: 19,
               padding: const EdgeInsets.all(14),
-              child: Text('Grafik harga muncul setelah ada penjualan minimal 2 bulan.', style: AppText.barisKeterangan),
+              child: Text('Belum ada catatan harga penjualan valid.', style: AppText.barisKeterangan),
             ),
           ],
         ),
@@ -61,7 +61,8 @@ class _RiwayatHargaScreenState extends State<RiwayatHargaScreen> {
     final riwayat = store.riwayatHarga(sayur);
     final terbaru = riwayat.reversed.take(4).toList();
     final prakiraan = store.prakiraanHarga(sayur);
-    final bulanDepan = store.bulanPrakiraan(sayur)!;
+    final bulanDepan = store.bulanPrakiraan(sayur);
+    final dataModel = store.dataPrakiraanHarga(sayur);
     final panen = store.prakiraanPanen(sayur);
 
     return KerangkaHalaman(
@@ -83,7 +84,11 @@ class _RiwayatHargaScreenState extends State<RiwayatHargaScreen> {
                 ChipGradien(teks: s, aktif: s == sayur, onTap: () => setState(() => _dipilih = s)),
             ],
           ),
-          KartuHarga(riwayat: riwayat, prakiraan: prakiraan?.nilai, bulanPrakiraan: bulanDepan),
+          KartuHarga(riwayat: prakiraan == null ? riwayat : dataModel,
+            prakiraan: prakiraan?.nilai, bulanPrakiraan: bulanDepan,
+            sementara: prakiraan == null && riwayat.last.bulan == store.targetPrakiraan),
+          if (riwayat.last.bulan == store.targetPrakiraan)
+            Text('Harga bulan berjalan masih sementara dan tidak digunakan untuk melatih model.', style: AppText.sedang13Samar),
           JudulKecil(label: 'CATATAN HARGA', judul: '$sayur per bulan'),
           KotakKaca(
             radius: 19,
@@ -94,7 +99,7 @@ class _RiwayatHargaScreenState extends State<RiwayatHargaScreen> {
                 for (final (i, h) in terbaru.indexed) ...[
                   if (i > 0) ...[const SizedBox(height: 12), const GarisTipis(), const SizedBox(height: 12)],
                   BarisNilai(
-                    label: Format.bulanTahun(h.bulan),
+                    label: '${Format.bulanTahun(h.bulan)}${h.bulan == store.targetPrakiraan ? ' (sementara)' : ''}',
                     nilai: '${Format.rupiah(h.hargaPerKg)}/kg',
                     gayaLabel: AppText.gaya(14, FontWeight.w600, AppColors.teksUtama),
                     gayaNilai: AppText.gaya(14, FontWeight.w800, i == 0 ? AppColors.hijauTua : AppColors.teksKeduaAlt),
@@ -103,9 +108,11 @@ class _RiwayatHargaScreenState extends State<RiwayatHargaScreen> {
               ],
             ),
           ),
-          if (prakiraan != null) ...[
+          KartuKelayakanPrakiraan(status: store.statusPrakiraanHarga(sayur),
+            tidakValid: store.jumlahPenjualanTidakValid(sayur)),
+          if (prakiraan != null && bulanDepan != null) ...[
             JudulKecil(label: 'PRAKIRAAN', judul: '$sayur ${Format.bulanTahun(bulanDepan)}'),
-            KartuPrakiraan(hasil: prakiraan, hargaTerakhir: riwayat.last.hargaPerKg, panen: panen),
+            KartuPrakiraan(hasil: prakiraan, hargaTerakhir: dataModel.last.hargaPerKg, panen: panen),
           ],
         ],
       ),

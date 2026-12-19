@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:maju_tani/data/app_store.dart';
 import 'package:maju_tani/data/prakiraan.dart';
+import 'package:maju_tani/data/riwayat_prakiraan.dart';
+import 'package:maju_tani/models/transaksi.dart';
 import 'package:maju_tani/router.dart';
 
 import 'figma_helper.dart';
@@ -45,7 +47,8 @@ void main() {
       expect(h.nilai, 4100);
       expect(h.metode, MetodePrakiraan.rataRataBergerak);
       expect(h.mape, isNull);
-      expect(h.kepercayaan, isNull);
+      expect(h.mae, isNull);
+      expect(h.jumlahUji, 0);
     });
 
     test('data lurus naik: tren linear dipilih dan akurat', () {
@@ -53,17 +56,18 @@ void main() {
       expect(h.nilai, 4500);
       expect(h.metode, MetodePrakiraan.trenLinear);
       expect(h.mape, closeTo(0, 1e-6));
-      expect(h.kepercayaan, 'Tinggi');
+      expect(h.mae, 0);
+      expect(h.jumlahUji, 3);
     });
 
     test('data bergelombang: metode dengan galat terkecil yang dipilih', () {
       final y = [5000, 6000, 5000, 6000, 5000, 6000];
       final h = Prakiraan.hitung(y)!;
       final semua = {
-        for (final m in MetodePrakiraan.values) m: Prakiraan.mape(m, [for (final v in y) v.toDouble()])!,
+        for (final m in MetodePrakiraan.values) m: Prakiraan.uji(m, [for (final v in y) v.toDouble()])!.mae,
       };
       final terkecil = semua.values.reduce((a, b) => a < b ? a : b);
-      expect(h.mape, closeTo(terkecil, 1e-9));
+      expect(h.mae, closeTo(terkecil, 1e-9));
       expect(semua[h.metode], closeTo(terkecil, 1e-9));
     });
 
@@ -88,9 +92,71 @@ void main() {
     test('tren linear mengikuti langkah; rata-rata dan pemulusan tetap datar', () {
       expect(Prakiraan.trenLinear([100, 200, 300], langkah: 2), closeTo(500, 1e-9));
       // Dengan 4 bulan lurus naik, tren linear menang; langkah 2 meramal satu bulan lebih jauh (dibatasi 120% tertinggi).
-      final y = [100, 110, 120, 130];
-      expect(Prakiraan.hitung(y)!.nilai, 140);
-      expect(Prakiraan.hitung(y, langkah: 2)!.nilai, 150);
+      final y = [100, 110, 120, 130, 140];
+      expect(Prakiraan.hitung(y)!.nilai, 150);
+      expect(Prakiraan.hitung(y, langkah: 2)!.nilai, 160);
+    });
+  });
+
+  group('Kualitas data dan pemilihan metode', () {
+    final hariIni = DateTime(2026, 12, 18);
+
+    Transaksi transaksi(List<Pengambilan> pengambilan) => Transaksi(
+      id: 't1', nomor: 'PJ-01', komoditas: 'Selada',
+      tanggalPanen: DateTime(2026, 10, 1), beratPanenKg: 1000,
+      pengambilan: pengambilan,
+    );
+
+    Pengambilan ambil(String id, DateTime tanggal, int berat, int harga) => Pengambilan(
+      id: id, tanggal: tanggal, beratKg: berat, hargaPerKg: harga,
+    );
+
+    test('pengambilan lintas bulan dialokasikan masing-masing dan harga dibobot kg', () {
+      final data = RiwayatPrakiraan.harga([
+        transaksi([
+          ambil('a', DateTime(2026, 11, 29), 100, 10000),
+          ambil('b', DateTime(2026, 12, 2), 50, 12000),
+          ambil('c', DateTime(2026, 11, 30), 50, 16000),
+          ambil('d', DateTime(2026, 11, 10), 10, 0),
+          ambil('e', DateTime(2026, 11, 12), 0, 5000),
+          ambil('f', DateTime(2026, 12, 19), 100, 50000),
+        ]),
+      ], hariIni);
+      expect(data.map((h) => h.bulan), [DateTime(2026, 11), DateTime(2026, 12)]);
+      expect(data.map((h) => h.hargaPerKg), [12000, 12000]);
+      // Harga bulan berjalan tidak digunakan dalam model.
+      final model = RiwayatPrakiraan.berurutan(data, (h) => h.bulan, DateTime(2026, 12));
+      expect(model.length, 1);
+      expect(Prakiraan.hitung(model.map((h) => h.hargaPerKg).toList()), isNull);
+    });
+
+    test('bulan kosong dipisahkan, tidak diisi nol atau dipadatkan', () {
+      final data = RiwayatPrakiraan.harga([
+        transaksi([
+          ambil('a', DateTime(2026, 10, 5), 10, 10000),
+          ambil('b', DateTime(2026, 12, 2), 10, 12000),
+        ]),
+      ], hariIni);
+      expect(RiwayatPrakiraan.berurutan(data, (h) => h.bulan, DateTime(2026, 12)), isEmpty);
+    });
+
+    test('Naive mengungguli tiga metode pada data contoh Sawi', () {
+      final h = Prakiraan.hitung([4200, 4500, 4300, 4600, 4800, 5000])!;
+      expect(h.metode, MetodePrakiraan.naive);
+      expect(h.nilai, 5000);
+      expect(h.mae, 225);
+      expect(h.mape, closeTo(4.8349, 0.001));
+      expect(h.jumlahUji, 4);
+      expect(h.evaluasi.length, 4);
+    });
+
+    test('aktual nol tetap diperhitungkan MAE, tidak membagi nol dalam MAPE', () {
+      final e = Prakiraan.uji(MetodePrakiraan.naive, [10, 10, 0, 10])!;
+      expect(e.mae, 10);
+      expect(e.jumlahUji, 2);
+      expect(e.jumlahUjiMape, 1);
+      expect(e.mape, 100);
+      expect(Prakiraan.hitung([10, -1]), isNull);
     });
   });
 
@@ -138,12 +204,12 @@ void main() {
       await tester.tap(find.text('Bayam'));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
-        find.text('Perkiraan pendapatan'),
+        find.text('Potensi penjualan bruto'),
         300,
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Perkiraan panen'), findsOneWidget);
-      expect(find.text('Perkiraan pendapatan'), findsOneWidget);
+      expect(find.text('Potensi penjualan bruto'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });
   });

@@ -201,50 +201,65 @@ tidak ada di browser, dan sebaliknya.
 
 ## 7. Prakiraan harga
 
-Layar **Riwayat Harga** menampilkan prakiraan harga per kg untuk **bulan depan** tiap sayur.
-Datanya dari **rata-rata harga jual per bulan** (jumlah penjualan ÷ jumlah kg terjual), maksimal 6 bulan terakhir
-yang ada penjualannya. Kodenya di `lib/data/prakiraan.dart`.
+Riwayat Harga dan Prakiraan Harga menampilkan harga jual rata-rata per kg dan
+estimasi untuk **bulan kalender berjalan**, yaitu satu bulan setelah bulan terakhir
+yang sudah selesai. Model tidak memakai penjualan bulan berjalan yang belum lengkap.
 
-Misalkan deret harga bulanan `y₁ … yₙ` (lama → baru). Tiga metode dihitung:
+### Persiapan data
 
-| Metode | Rumus prakiraan bulan depan |
+- Kelompokkan setiap pengambilan pengepul berdasarkan komoditas dan **tanggal pengambilan masing-masing**,
+  bukan tanggal pengambilan terakhir dari suatu panen.
+- Harga bulanan adalah total nilai penjualan (kg × harga) / total kg terjual.
+  Pelunasan tidak memengaruhi harga. Berat/harga nonpositif dan tanggal pengambilan
+  di luar rentang panen sampai hari ini dilewati dari analitik saja; catatan asli tidak dihapus.
+- Harga bulan berjalan diberi label sementara. Ambil maksimal enam bulan lengkap
+  berurutan tepat sebelum target untuk model; bulan tanpa catatan tidak dianggap nol.
+  Harga yang sah tetapi ekstrem tidak dihapus otomatis; perlu konfirmasi ke petani.
+- Kode persiapan data berada di `lib/data/riwayat_prakiraan.dart`, pemanggilan model
+  di `lib/data/app_store.dart`, dan model di `lib/data/prakiraan.dart`.
+
+### Model dan pengujian
+
+Misalkan deret harga bulanan `y₁ … yₙ` (lama → baru).
+
+| Metode | Rumus prakiraan periode berikutnya |
 |---|---|
-| **Rata-rata bergerak 3 bulan** | `ŷ = (yₙ₋₂ + yₙ₋₁ + yₙ) / 3` |
+| **Naive** (baseline) | `ŷ = yₙ` |
+| **Rata-rata bergerak 3 bulan** | rata-rata 3 nilai terakhir (atau 2 jika baru tersedia 2) |
 | **Pemulusan eksponensial** (α = 0,5) | `S₁ = y₁`, `Sₜ = α·yₜ + (1 − α)·Sₜ₋₁`, `ŷ = Sₙ` |
-| **Tren linear** (kuadrat terkecil) | `b = Σ(x − x̄)(y − ȳ) / Σ(x − x̄)²`, `a = ȳ − b·x̄`, `ŷ = a + b·n` dengan `x = 0, 1, …, n−1` |
+| **Tren linear** | regresi kuadrat terkecil `ŷ = a + b·n`, dengan indeks waktu `x = 0, …, n−1` |
 
-**Memilih metode.** Tiap metode diuji mundur: meramal harga bulan ke-`t` dari bulan-bulan sebelumnya (`t ≥ 3`),
-lalu dibandingkan dengan harga sebenarnya memakai **MAPE** (rata-rata galat persentase mutlak):
+Metode diuji dengan expanding-window backtesting satu bulan ke depan:
+pakai data sebelum periode uji untuk meramal periode tersebut, kemudian bandingkan
+hasil prediksi yang sudah dibulatkan dengan aktual. Semua metode menggunakan periode
+uji yang sama. Pemilihan memakai **MAE terkecil** (jika seri, Naive diprioritaskan);
+MAPE juga dilaporkan sebagai persentase kesalahan.
 
-```
-MAPE = (100% / m) · Σ |yₜ − ŷₜ| / yₜ
-```
+- MAE = Σ |aktual − prediksi| / jumlah periode uji (Rp/kg atau kg).
+- MAPE = 100 × Σ |aktual − prediksi| / aktual / jumlah aktual positif.
+  Aktual nol tetap masuk MAE, tetapi tidak masuk MAPE.
+- Nilai prakiraan dibatasi 80% harga/volume terendah sampai 120% tertinggi pada data latih
+  sebagai pembatas heuristik, bukan interval kepercayaan. Batas yang sama berlaku pada uji mundur.
 
-Metode dengan MAPE terkecil yang dipakai. Keandalan: MAPE < 5% **Tinggi**, 5–10% **Cukup**, ≥ 10% **Rendah**.
-
-**Aturan data**
-
-| Bulan yang punya penjualan | Yang ditampilkan |
+| Bulan lengkap berurutan sebelum target | Yang ditampilkan |
 |---|---|
-| 0–1 | Tidak ada prakiraan |
-| 2–3 | Rata-rata saja, keandalan "Belum bisa diukur" (data terlalu sedikit untuk diuji; garis tren dari 2–3 titik mudah meloncat) |
-| ≥ 4 | Metode terbaik menurut MAPE, lengkap dengan keandalannya |
+| 0–1 | Status data belum siap, riwayat yang tersedia tetap ditampilkan |
+| 2–3 | Estimasi rata-rata, tanpa metrik akurasi |
+| 4–6 | Metode dengan MAE terkecil; jumlah periode uji, MAE, MAPE per metode |
 
-Hasil prakiraan selalu dijaga di kisaran harga yang pernah terjadi: tidak di bawah 80% harga terendah dan tidak di atas 120% harga tertinggi.
+Contoh sintetis dari `SampleData` Sawi, Mei–Oktober 2026: 4.200, 4.500, 4.300, 4.600, 4.800, 5.000.
+Dengan empat periode uji, Naive memprediksi Rp5.000/kg dengan MAE Rp225/kg
+dan MAPE sekitar 4,83%. Ini ilustrasi cara kerja model, bukan bukti akurasi data petani.
 
-**Contoh** (data contoh Sawi, Mei–Okt 2026: 4.200, 4.500, 4.300, 4.600, 4.800, 5.000):
+Volume panen dihitung dari jumlah kg panen bulanan lengkap dan berurutan untuk
+target yang sama. Bila kedua prakiraan tersedia, **potensi penjualan bruto** =
+prakiraan harga × prakiraan panen dengan asumsi semua panen terjual; bukan laba,
+pendapatan terealisasi, atau uang yang pasti diterima.
 
-| Metode | Prakiraan | MAPE |
-|---|---|---|
-| Rata-rata bergerak 3 bulan | Rp 4.800 | 5,64% |
-| Pemulusan eksponensial | Rp 4.816 | 5,39% |
-| **Tren linear** (dipilih) | **Rp 5.087** | **5,24%** |
-
-Dengan cara yang sama aplikasi meramal **berat panen** bulan depan (total kg per bulan dari catatan panen, bulan berjalan
-tidak ikut). Bila data panen minimal 2 bulan, kartu Prakiraan juga menampilkan **perkiraan pendapatan** = prakiraan harga × prakiraan panen.
-
-Batasan: prakiraan hanya memakai harga masa lalu, tidak memperhitungkan musim, cuaca, atau harga pasar,
-dan dengan data bulanan yang sedikit hasilnya kasar. Anggap sebagai pegangan, bukan kepastian.
+Batasan: hanya memakai data historis transaksi internal, bukan harga pasar, cuaca,
+musim, atau permintaan. Enam bulan data membatasi jumlah periode uji (maksimal empat).
+Galat uji mundur digunakan untuk memilih model, bukan evaluasi independen; tidak
+menjamin akurasi prediksi berikutnya. Tidak ada harga yang diimputasi atau data palsu.
 
 ---
 
@@ -276,7 +291,8 @@ flutter test test_pratinjau/pratinjau_test.dart --dart-define=RUTE=/beranda --da
 | `lib/data/database.dart` | Tabel SQLite dan baca/tulis data |
 | `lib/data/kata_sandi.dart` | Hash dan pemeriksaan kata sandi |
 | `lib/data/dokumen.dart` | Pembuatan laporan PDF/Excel dan nota pembayaran |
-| `lib/data/prakiraan.dart` | Perhitungan prakiraan harga bulan depan (tiga metode + uji mundur MAPE) |
+| `lib/data/prakiraan.dart` | Empat metode prakiraan, uji mundur MAE dan MAPE |
+| `lib/data/riwayat_prakiraan.dart` | Validasi, agregasi tertimbang, dan pemilihan rangkaian bulanan |
 | `lib/data/sample_data.dart` | Data contoh untuk test dan pratinjau |
 | `lib/models/` | Model data (transaksi, komoditas, notifikasi, ...) |
 | `lib/screens/` | Layar-layar aplikasi |

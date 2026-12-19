@@ -48,9 +48,15 @@ void main() {
       ),
     );
 
+    // Prakiraan Sawi (Naive) kebetulan sama dengan harga terakhir, jadi "Rp 5.000" muncul di kartu prakiraan dan di
+    // grafik; yang dicocokkan dengan Figma adalah yang terakhir (di grafik, di bawah kartu prakiraan).
+    const hargaGrafik = 'Rp 5.000';
     cocokkanPosisi(tester, {
-      for (final e in _posisiFigma.entries) e.key: _teksGrafik.contains(e.key) ? e.value + _geserGrafik : e.value,
+      for (final e in _posisiFigma.entries)
+        if (e.key != hargaGrafik) e.key: _teksGrafik.contains(e.key) ? e.value + _geserGrafik : e.value,
     });
+    final d = tester.getTopLeft(find.text(hargaGrafik).last) - (_posisiFigma[hargaGrafik]! + _geserGrafik);
+    expect(d.dx.abs() <= 1 && d.dy.abs() <= 1, isTrue, reason: '$hargaGrafik: Δx ${d.dx}, Δy ${d.dy}');
     expect(find.text('Perkiraan harga Sawi'), findsOneWidget);
   });
 }

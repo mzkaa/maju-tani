@@ -12,6 +12,7 @@ import 'format.dart';
 import 'kata_sandi.dart';
 import 'piutang.dart';
 import 'prakiraan.dart';
+import 'riwayat_prakiraan.dart';
 import 'server.dart';
 
 import '../models/draft_panen.dart';
@@ -395,65 +396,65 @@ class AppStore extends ChangeNotifier {
   List<Transaksi> get riwayat => List.of(_transaksi)..sort(_urutan);
 
   /// Komoditas aktif pertama yang punya cukup riwayat harga untuk grafik (Beranda).
-  String? get sayurHargaBeranda => sayurDenganRiwayatHarga.firstOrNull;
+  String? get sayurHargaBeranda =>
+      sayurDenganRiwayatHarga.where((s) => bulanPrakiraan(s) != null).firstOrNull ??
+      sayurDenganRiwayatHarga.firstOrNull;
 
-  /// Komoditas aktif yang punya minimal 2 bulan harga.
+  /// Komoditas aktif yang memiliki setidaknya satu catatan harga valid.
   List<String> get sayurDenganRiwayatHarga => [
     for (final k in komoditasAktif)
-      if (riwayatHarga(k.nama).length >= 2) k.nama,
+      if (riwayatHarga(k.nama).isNotEmpty) k.nama,
   ];
 
-  List<HargaBulanan> riwayatHarga(String komoditas) => _hargaContoh?[komoditas] ?? _hargaDariPenjualan(komoditas);
+  List<HargaBulanan> riwayatHarga(String komoditas) =>
+      _hargaContoh?[komoditas] ?? RiwayatPrakiraan.harga(_transaksiSayur(komoditas), hariIni);
 
-  /// Prakiraan harga per kg bulan depan dari riwayat harga bulanan; null bila data kurang dari 2 bulan.
-  HasilPrakiraan? prakiraanHarga(String komoditas) =>
-      Prakiraan.hitung([for (final h in riwayatHarga(komoditas)) h.hargaPerKg]);
+  /// Target adalah bulan berjalan, setelah bulan kalender terakhir yang selesai.
+  /// Catatan pada bulan ini tetap ditampilkan sebagai sementara, tidak melatih model.
+  DateTime get targetPrakiraan => RiwayatPrakiraan.awalBulan(hariIni);
 
-  /// Bulan yang diramal: sesudah bulan terakhir riwayat harga; null bila belum ada riwayat harga.
-  DateTime? bulanPrakiraan(String komoditas) {
-    final riwayat = riwayatHarga(komoditas);
-    if (riwayat.isEmpty) return null;
-    return DateTime(riwayat.last.bulan.year, riwayat.last.bulan.month + 1);
+  List<HargaBulanan> dataPrakiraanHarga(String komoditas) =>
+      RiwayatPrakiraan.berurutan(riwayatHarga(komoditas), (h) => h.bulan, targetPrakiraan);
+
+  int jumlahPenjualanTidakValid(String komoditas) => _transaksiSayur(komoditas).fold<int>(
+    0,
+    (jumlah, t) => jumlah + t.pengambilan.where((p) => !RiwayatPrakiraan.pengambilanValid(t, p, hariIni)).length,
+  );
+
+  String statusPrakiraanHarga(String komoditas) {
+    final jumlah = dataPrakiraanHarga(komoditas).length;
+    if (jumlah < Prakiraan.minimumData) {
+      return 'Perlu 2 bulan lengkap berurutan sampai bulan lalu. Saat ini: $jumlah bulan. Bulan tanpa data tidak diisi nol.';
+    }
+    if (jumlah < Prakiraan.minimumUjiMundur) {
+      return '$jumlah bulan lengkap tersedia. Estimasi awal, belum cukup untuk menguji metode.';
+    }
+    return '$jumlah bulan lengkap tersedia. Hasil uji mundur bersifat indikatif, bukan jaminan.';
   }
 
-  /// Berat panen (kg) tiap bulan, maksimal 6 bulan terakhir yang ada panennya. Bulan berjalan tidak ikut
-  /// karena panennya belum lengkap dan akan membuat prakiraan terlalu kecil.
+  HasilPrakiraan? prakiraanHarga(String komoditas) =>
+      Prakiraan.hitung([for (final h in dataPrakiraanHarga(komoditas)) h.hargaPerKg]);
+
+  DateTime? bulanPrakiraan(String komoditas) =>
+      dataPrakiraanHarga(komoditas).length >= Prakiraan.minimumData ? targetPrakiraan : null;
+
+  /// Berat panen (kg) per bulan lengkap. Bulan tanpa catatan tidak diasumsikan nol.
   List<VolumeBulanan> riwayatPanen(String komoditas) {
-    final awalBulanIni = DateTime(hariIni.year, hariIni.month);
     final perBulan = <DateTime, int>{};
     for (final t in _transaksiSayur(komoditas)) {
-      final bulan = DateTime(t.tanggalPanen.year, t.tanggalPanen.month);
-      if (!bulan.isBefore(awalBulanIni)) continue;
+      final bulan = RiwayatPrakiraan.awalBulan(t.tanggalPanen);
+      if (!bulan.isBefore(targetPrakiraan) || t.beratPanenKg <= 0) continue;
       perBulan[bulan] = (perBulan[bulan] ?? 0) + t.beratPanenKg;
     }
     final bulan = perBulan.keys.toList()..sort();
     return [for (final b in bulan.skip(math.max(0, bulan.length - 6))) VolumeBulanan(bulan: b, beratKg: perBulan[b]!)];
   }
 
-  /// Prakiraan berat panen (kg) pada [bulanPrakiraan]; null bila data panen kurang dari 2 bulan.
+  /// Harga dan panen harus diperkirakan untuk bulan kalender yang sama.
   HasilPrakiraan? prakiraanPanen(String komoditas) {
-    final riwayat = riwayatPanen(komoditas);
-    final target = bulanPrakiraan(komoditas);
-    if (riwayat.isEmpty || target == null) return null;
-    final terakhir = riwayat.last.bulan;
-    final langkah = (target.year - terakhir.year) * 12 + target.month - terakhir.month;
-    return Prakiraan.hitung([for (final v in riwayat) v.beratKg], langkah: math.max(1, langkah));
-  }
-
-  /// Rata-rata harga per kg tiap bulan dari penjualan; 6 bulan terakhir yang ada penjualannya.
-  List<HargaBulanan> _hargaDariPenjualan(String nama) {
-    final perBulan = <DateTime, (int, int)>{}; // rupiah, kg
-    for (final t in _transaksiSayur(nama)) {
-      if (!t.sudahDijual || t.beratTerjualKg! <= 0) continue;
-      final bulan = DateTime(t.tanggalJual!.year, t.tanggalJual!.month);
-      final (rp, kg) = perBulan[bulan] ?? (0, 0);
-      perBulan[bulan] = (rp + t.totalPenjualan, kg + t.beratTerjualKg!);
-    }
-    final bulan = perBulan.keys.toList()..sort();
-    return [
-      for (final b in bulan.skip(math.max(0, bulan.length - 6)))
-        HargaBulanan(bulan: b, hargaPerKg: (perBulan[b]!.$1 / perBulan[b]!.$2).round()),
-    ];
+    if (bulanPrakiraan(komoditas) == null) return null;
+    final riwayat = RiwayatPrakiraan.berurutan(riwayatPanen(komoditas), (v) => v.bulan, targetPrakiraan);
+    return Prakiraan.hitung([for (final v in riwayat) v.beratKg]);
   }
 
   // ---------------------------------------------------------------------------
@@ -480,7 +481,7 @@ class AppStore extends ChangeNotifier {
     required int hargaPerKg,
   }) {
     final t = cariTransaksi(id);
-    if (t == null || beratKg <= 0 || beratKg > t.stokKg) return null;
+    if (t == null || beratKg <= 0 || beratKg > t.stokKg || hargaPerKg <= 0) return null;
     final nama = (pengepul ?? '').trim();
     final baru = Pengambilan(
       id: 'a${DateTime.now().microsecondsSinceEpoch}',

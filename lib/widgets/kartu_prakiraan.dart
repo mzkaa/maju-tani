@@ -74,7 +74,7 @@ class KartuPrakiraanUtama extends StatelessWidget {
           if (panenKg != null) ...[
             const SizedBox(height: 12),
             Text(
-              'Perkiraan uang masuk ${Format.rupiah(harga * panenKg!)}',
+              'Potensi penjualan bruto ${Format.rupiah(harga * panenKg!)}',
               style: AppText.gaya(16, FontWeight.w700, putih),
             ),
           ],
@@ -130,7 +130,7 @@ class KartuPrakiraan extends StatelessWidget {
             BarisNilai(label: 'Perkiraan panen', nilai: Format.kg(panen!.nilai), gayaLabel: label, gayaNilai: nilai),
             const SizedBox(height: 12),
             BarisNilai(
-              label: 'Perkiraan pendapatan',
+              label: 'Potensi penjualan bruto',
               nilai: Format.rupiah(hasil.nilai * panen!.nilai),
               gayaLabel: label,
               gayaNilai: AppText.gaya(14, FontWeight.w800, AppColors.hijauTua),
@@ -145,23 +145,34 @@ class KartuPrakiraan extends StatelessWidget {
           const SizedBox(height: 12),
           BarisNilai(
             label: 'Keandalan',
-            nilai: hasil.mape == null
-                ? 'Belum bisa diukur'
-                : '${hasil.kepercayaan} (galat ${hasil.mape!.toStringAsFixed(1).replaceAll('.', ',')}%)',
+            nilai: hasil.mae == null ? 'Belum diuji' : '${hasil.jumlahUji} bulan uji',
             gayaLabel: label,
             gayaNilai: nilai,
           ),
-          if (hasil.mape == null) ...[
+          const SizedBox(height: 10),
+          if (hasil.mae == null)
+            Text('Estimasi awal dari data terbatas. Akurasi belum dapat dinilai.', style: AppText.sedang13Samar)
+          else ...[
+            Text('Perbandingan galat uji mundur', style: label),
+            const SizedBox(height: 7),
+            for (final e in hasil.evaluasi) ...[
+              const SizedBox(height: 7),
+              Text('${e.metode.label}${e.metode == hasil.metode ? " (dipilih)" : ""}', style: label),
+              Text(
+                'MAE ${Format.rupiah(e.mae.round())}/kg · MAPE ${e.mape == null ? "—" : "${e.mape!.toStringAsFixed(1).replaceAll('.', ',')}%"}',
+                style: AppText.sedang13Samar,
+              ),
+            ],
             const SizedBox(height: 10),
             Text(
-              'Data masih sedikit. Prakiraan makin akurat setelah ada penjualan 4 bulan atau lebih.',
+              'MAE terkecil dipilih. Galat berasal dari data historis yang juga digunakan untuk memilih metode, bukan jaminan akurasi bulan ini.',
               style: AppText.sedang13Samar,
             ),
           ],
           if (panen != null) ...[
             const SizedBox(height: 10),
             Text(
-              'Pendapatan = prakiraan harga × prakiraan panen. Panen dihitung dari bulan-bulan yang sudah lengkap.',
+              'Potensi penjualan = prakiraan harga × prakiraan panen, jika semua panen terjual. Bukan laba atau kas yang pasti diterima.',
               style: AppText.sedang13Samar,
             ),
           ],
@@ -169,4 +180,31 @@ class KartuPrakiraan extends StatelessWidget {
       ),
     );
   }
+}
+
+
+/// Menjelaskan data yang layak dan alasan prediksi belum tersedia.
+class KartuKelayakanPrakiraan extends StatelessWidget {
+  const KartuKelayakanPrakiraan({super.key, required this.status, required this.tidakValid});
+  final String status;
+  final int tidakValid;
+
+  @override
+  Widget build(BuildContext context) => KotakKaca(
+    radius: 19,
+    padding: const EdgeInsets.all(14),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Kesiapan data', style: AppText.gaya(16, FontWeight.w800, AppColors.teksUtama)),
+        const SizedBox(height: 6),
+        Text(status, style: AppText.barisKeterangan),
+        if (tidakValid > 0) ...[
+          const SizedBox(height: 6),
+          Text('$tidakValid penjualan dilewati karena harga, berat, atau tanggal tidak valid. Periksa catatan asli.',
+            style: AppText.barisKeterangan),
+        ],
+      ],
+    ),
+  );
 }

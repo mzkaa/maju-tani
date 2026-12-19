@@ -33,13 +33,13 @@ class _PrakiraanScreenState extends State<PrakiraanScreen> {
   @override
   Widget build(BuildContext context) {
     final store = context.watch<AppStore>();
-    final sayur = store.sayurDenganRiwayatHarga;
+    final sayur = [for (final k in store.komoditasAktif) k.nama];
     final terpilih = sayur.contains(_dipilih) ? _dipilih : null;
 
     return KerangkaHalaman(
       header: const HeaderRingkas(
         judul: 'Prakiraan Harga',
-        keterangan: 'Perkiraan harga jual per kg bulan depan',
+        keterangan: 'Perkiraan harga jual per kg bulan ini',
         kiri: TombolKembali(),
       ),
       isi: IsiFormulir(
@@ -52,7 +52,7 @@ class _PrakiraanScreenState extends State<PrakiraanScreen> {
               radius: 19,
               padding: const EdgeInsets.all(14),
               child: Text(
-                'Prakiraan muncul setelah ada penjualan minimal 2 bulan. Lengkapi harga jual pada catatan panen dulu.',
+                'Belum ada komoditas aktif. Tambahkan komoditas untuk melihat kesiapan prakiraan.',
                 style: AppText.barisKeterangan,
               ),
             )
@@ -76,7 +76,7 @@ class _PrakiraanScreenState extends State<PrakiraanScreen> {
   /// Satu kartu ringkas per sayur; diketuk membuka tab sayur itu.
   List<Widget> _semua(AppStore store, List<String> sayur) => [
     Text(
-      'Harga tiap sayur diperkirakan dari harga jual yang sudah dicatat. Ketuk sayur untuk rincian.',
+      'Prakiraan memakai 2–6 bulan lengkap berurutan sebelum bulan ini. Ketuk sayur untuk melihat kesiapan data.',
       style: AppText.sedang13Samar,
     ),
     for (final s in sayur)
@@ -85,32 +85,58 @@ class _PrakiraanScreenState extends State<PrakiraanScreen> {
           sayur: s,
           bulan: store.bulanPrakiraan(s)!,
           harga: hasil.nilai,
-          hargaTerakhir: store.riwayatHarga(s).last.hargaPerKg,
-          bulanTerakhir: store.riwayatHarga(s).last.bulan,
+          hargaTerakhir: store.dataPrakiraanHarga(s).last.hargaPerKg,
+          bulanTerakhir: store.dataPrakiraanHarga(s).last.bulan,
           onTap: () => setState(() => _dipilih = s),
+        )
+      else
+        KotakKaca(
+          radius: 19,
+          padding: const EdgeInsets.all(14),
+          onTap: () => setState(() => _dipilih = s),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(s, style: AppText.gaya(20, FontWeight.w800, AppColors.teksUtama)),
+              const SizedBox(height: 4),
+              Text('Prakiraan belum tersedia', style: AppText.barisKeterangan),
+              Text(store.statusPrakiraanHarga(s), style: AppText.sedang13Samar),
+            ],
+          ),
         ),
   ];
 
   /// Rincian satu sayur: kartu utama, grafik dengan titik prakiraan, lalu metode dan keandalan.
   List<Widget> _satuSayur(AppStore store, String sayur) {
     final riwayat = store.riwayatHarga(sayur);
-    final hasil = store.prakiraanHarga(sayur)!;
-    final bulan = store.bulanPrakiraan(sayur)!;
+    final dataModel = store.dataPrakiraanHarga(sayur);
+    final hasil = store.prakiraanHarga(sayur);
+    final bulan = store.bulanPrakiraan(sayur);
     final panen = store.prakiraanPanen(sayur);
     return [
-      KartuPrakiraanUtama(
-        sayur: sayur,
-        bulan: bulan,
-        harga: hasil.nilai,
-        hargaTerakhir: riwayat.last.hargaPerKg,
-        bulanTerakhir: riwayat.last.bulan,
-        panenKg: panen?.nilai,
-        onTap: null,
-      ),
-      JudulKecil(label: 'GRAFIK', judul: '$sayur per kg'),
-      KartuHarga(riwayat: riwayat, prakiraan: hasil.nilai, bulanPrakiraan: bulan),
-      JudulKecil(label: 'CARA MENGHITUNG', judul: 'Rincian prakiraan $sayur'),
-      KartuPrakiraan(hasil: hasil, hargaTerakhir: riwayat.last.hargaPerKg, panen: panen),
+      KartuKelayakanPrakiraan(status: store.statusPrakiraanHarga(sayur),
+        tidakValid: store.jumlahPenjualanTidakValid(sayur)),
+      if (riwayat.isNotEmpty && riwayat.last.bulan == store.targetPrakiraan)
+        Text('Harga sementara bulan ini: ${Format.rupiah(riwayat.last.hargaPerKg)}/kg. Tidak masuk data model.',
+          style: AppText.sedang13Samar),
+      if (hasil != null && bulan != null) ...[
+        KartuPrakiraanUtama(
+          sayur: sayur,
+          bulan: bulan,
+          harga: hasil.nilai,
+          hargaTerakhir: dataModel.last.hargaPerKg,
+          bulanTerakhir: dataModel.last.bulan,
+          panenKg: panen?.nilai,
+          onTap: null,
+        ),
+        JudulKecil(label: 'GRAFIK', judul: '$sayur per kg'),
+        KartuHarga(riwayat: dataModel, prakiraan: hasil.nilai, bulanPrakiraan: bulan),
+        JudulKecil(label: 'CARA MENGHITUNG', judul: 'Rincian prakiraan $sayur'),
+        KartuPrakiraan(hasil: hasil, hargaTerakhir: dataModel.last.hargaPerKg, panen: panen),
+      ] else if (riwayat.isNotEmpty) ...[
+        JudulKecil(label: 'RIWAYAT', judul: '$sayur per kg'),
+        KartuHarga(riwayat: riwayat, sementara: riwayat.last.bulan == store.targetPrakiraan),
+      ],
     ];
   }
 }
