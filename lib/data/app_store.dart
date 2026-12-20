@@ -512,13 +512,9 @@ class AppStore extends ChangeNotifier {
     );
   }
 
-  /// Rekap catatan yang dipanen antara [awal] dan [akhir] (termasuk).
-  Ringkasan ringkasan(DateTime awal, DateTime akhir) {
-    final batasAkhir = DateTime(akhir.year, akhir.month, akhir.day + 1);
-    return Ringkasan(
-      _transaksi.where((t) => !t.tanggalPanen.isBefore(awal) && t.tanggalPanen.isBefore(batasAkhir)).toList(),
-    );
-  }
+  /// Angka Laporan antara [awal] dan [akhir] (termasuk): pengambilan dan pembayaran menurut tanggalnya sendiri,
+  /// belum dibayar dan stok sampai hari ini. Lihat [RingkasanPeriode].
+  RingkasanPeriode ringkasan(DateTime awal, DateTime akhir) => RingkasanPeriode.hitung(_transaksi, awal, akhir);
 
   // ---------------------------------------------------------------------------
   // Periode laporan (M11, M24)

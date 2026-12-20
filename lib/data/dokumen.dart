@@ -10,24 +10,47 @@ import 'package:share_plus/share_plus.dart';
 import '../models/transaksi.dart';
 import 'app_store.dart';
 import 'format.dart';
+import 'kalimat_laporan.dart';
+import 'piutang.dart';
 
 /// Jenis dokumen di M25 Cetak & Unduh.
 enum JenisDokumen {
   penjualan('Laporan Penjualan'),
   rekapSayur('Rekap per Sayur'),
-  riwayatHarga('Riwayat Harga');
+  riwayatHarga('Riwayat Harga'),
+  piutang('Piutang Pengepul', perPeriode: false);
 
-  const JenisDokumen(this.judul);
+  const JenisDokumen(this.judul, {this.perPeriode = true});
   final String judul;
+
+  /// False untuk dokumen yang menggambarkan posisi saat dicetak (piutang), bukan isi suatu periode.
+  final bool perPeriode;
 }
 
-enum _Isi { teks, tanggal, kg, rupiah }
+enum _Isi { teks, tanggal, kg, rupiah, pengambilan }
 
 /// Isi satu dokumen laporan; dipakai pratinjau (M26), PDF, dan Excel agar selalu sama.
 class TabelDokumen {
-  const TabelDokumen({required this.jenis, required this.kolom, required this.baris, required this.ringkasan});
+  const TabelDokumen({
+    required this.jenis,
+    required this.kolom,
+    required this.baris,
+    required this.ringkasan,
+    required this.waktu,
+    this.pesanKosong = 'Belum ada data pada periode ini.',
+    this.kalimat,
+  });
 
   final JenisDokumen jenis;
+
+  /// Waktu yang dicakup, untuk kepala dokumen: rentang periode, atau "per [tanggal cetak]" untuk piutang.
+  final String waktu;
+
+  /// Tulisan bila [baris] kosong.
+  final String pesanKosong;
+
+  /// Ringkasan beberapa kalimat di bagian atas dokumen ([kalimatRingkasan]); null bila tidak ada.
+  final String? kalimat;
   final List<(String, _Isi)> kolom;
 
   /// Tiap sel: String, int (kg/rupiah), atau DateTime.
@@ -40,40 +63,66 @@ class TabelDokumen {
     _Isi.tanggal => Format.tanggalAngka(nilai as DateTime),
     _Isi.kg => Format.kg(nilai as int),
     _Isi.rupiah => Format.rupiahRapat(nilai as int),
+    _Isi.pengambilan => '$nilai pengambilan',
   };
+
+  /// Piutang per pengepul (posisi saat [hariIni], bukan per periode): satu baris tiap pengepul yang masih berutang,
+  /// ringkasannya total piutang. [piutang] datang dari [Piutang.hitung] / `AppStore.piutangPengepul`.
+  factory TabelDokumen.piutang(List<PiutangPengepul> piutang, DateTime hariIni) => TabelDokumen(
+    jenis: JenisDokumen.piutang,
+    kolom: const [
+      ('Pengepul', _Isi.teks),
+      ('Belum lunas', _Isi.pengambilan),
+      ('Sisa utang', _Isi.rupiah),
+      ('Sejak', _Isi.tanggal),
+    ],
+    baris: [
+      for (final p in piutang) [p.nama, p.jumlahCatatan, p.totalSisa, p.sejak],
+    ],
+    ringkasan: piutang.isEmpty ? const [] : [('Total piutang', piutang.fold(0, (s, p) => s + p.totalSisa))],
+    waktu: 'per ${_tanggalLengkap.format(hariIni)}',
+    pesanKosong: 'Semua pengepul sudah lunas.',
+  );
+
+  static final _tanggalLengkap = DateFormat('d MMMM y', 'id_ID');
 
   factory TabelDokumen.dari(AppStore store, JenisDokumen jenis) {
     final (awal, akhir) = store.periodeLaporan;
     final r = store.ringkasan(awal, akhir);
+    final waktu = Format.rentangPanjang(awal, akhir);
     switch (jenis) {
+      case JenisDokumen.piutang:
+        return TabelDokumen.piutang(store.piutangPengepul, store.hariIni);
       case JenisDokumen.penjualan:
-        final terjual = r.transaksi.where((t) => t.sudahDijual).toList()
-          ..sort((a, b) => a.tanggalJual!.compareTo(b.tanggalJual!));
         return TabelDokumen(
           jenis: jenis,
           kolom: const [('Tanggal', _Isi.tanggal), ('Sayur', _Isi.teks), ('Berat', _Isi.kg), ('Jumlah', _Isi.rupiah)],
           baris: [
-            for (final t in terjual) [t.tanggalJual!, t.komoditas, t.beratTerjualKg!, t.totalPenjualan],
+            for (final p in r.daftarPengambilan) [p.tanggal, p.sayur, p.kg, p.nilai],
           ],
           ringkasan: [
-            ('Total penjualan', r.totalPenjualan),
-            ('Sudah dibayar', r.sudahDibayar),
-            ('Belum dibayar', r.belumDibayar),
+            ('Nilai pengambilan', r.nilaiDiambil),
+            ('Uang sudah diterima', r.uangDiterima),
+            ('Belum dibayar (sampai hari ini)', r.belumDibayar),
           ],
+          waktu: waktu,
+          kalimat: kalimatRingkasan(r),
         );
       case JenisDokumen.rekapSayur:
         final sayur = r.perSayur.toList();
         return TabelDokumen(
           jenis: jenis,
-          kolom: const [('Sayur', _Isi.teks), ('Panen', _Isi.kg), ('Terjual', _Isi.kg), ('Penjualan', _Isi.rupiah)],
+          kolom: const [('Sayur', _Isi.teks), ('Panen', _Isi.kg), ('Diambil', _Isi.kg), ('Nilai', _Isi.rupiah)],
           baris: [
-            for (final s in sayur) [s.nama, s.panenKg, s.terjualKg, s.penjualan],
+            for (final s in sayur) [s.nama, s.panenKg, s.diambilKg, s.nilai],
           ],
           ringkasan: [
-            ('Total penjualan', r.totalPenjualan),
-            ('Sudah dibayar', r.sudahDibayar),
-            ('Belum dibayar', r.belumDibayar),
+            ('Nilai pengambilan', r.nilaiDiambil),
+            ('Uang sudah diterima', r.uangDiterima),
+            ('Belum dibayar (sampai hari ini)', r.belumDibayar),
           ],
+          waktu: waktu,
+          kalimat: kalimatRingkasan(r),
         );
       case JenisDokumen.riwayatHarga:
         return TabelDokumen(
@@ -84,6 +133,7 @@ class TabelDokumen {
               for (final h in store.riwayatHarga(k.nama).reversed) [Format.bulanTahun(h.bulan), k.nama, h.hargaPerKg],
           ],
           ringkasan: const [],
+          waktu: waktu,
         );
     }
   }
@@ -91,7 +141,13 @@ class TabelDokumen {
 
 /// File yang sudah dibuat, untuk M27 Dokumen Berhasil.
 class FileDokumen {
-  const FileDokumen({required this.isi, required this.nama, required this.judul, required this.halaman});
+  const FileDokumen({
+    required this.isi,
+    required this.nama,
+    required this.judul,
+    required this.halaman,
+    this.perPeriode = true,
+  });
 
   final Uint8List isi;
   final String nama;
@@ -99,6 +155,9 @@ class FileDokumen {
 
   /// Null untuk Excel.
   final int? halaman;
+
+  /// Isi dokumen mengikuti periode laporan (false untuk piutang).
+  final bool perPeriode;
 
   bool get pdf => nama.endsWith('.pdf');
   int get ukuran => isi.length;
@@ -121,8 +180,13 @@ class FileDokumen {
 
 /// Membuat file PDF & Excel dari data aplikasi.
 abstract final class Dokumen {
-  static String _namaFile(JenisDokumen jenis, DateTime akhir, {required bool pdf}) =>
-      '${jenis.judul.replaceAll(' ', '-')}-${DateFormat('MMM-y', 'id_ID').format(akhir)}.${pdf ? 'pdf' : 'xlsx'}';
+  /// Nama file: bulan akhir periode; piutang memakai tanggal cetak lengkap karena bukan per periode.
+  static String _namaFile(JenisDokumen jenis, DateTime akhir, DateTime hariIni, {required bool pdf}) {
+    final waktu = jenis.perPeriode
+        ? DateFormat('MMM-y', 'id_ID').format(akhir)
+        : DateFormat('d-MMM-y', 'id_ID').format(hariIni);
+    return '${jenis.judul.replaceAll(' ', '-')}-$waktu.${pdf ? 'pdf' : 'xlsx'}';
+  }
 
   static Future<FileDokumen> buatLaporan(AppStore store, JenisDokumen jenis, {required bool pdf}) async {
     final tabel = TabelDokumen.dari(store, jenis);
@@ -138,9 +202,10 @@ abstract final class Dokumen {
     }
     return FileDokumen(
       isi: isi,
-      nama: _namaFile(jenis, akhir, pdf: pdf),
+      nama: _namaFile(jenis, akhir, store.hariIni, pdf: pdf),
       judul: jenis.judul,
       halaman: halaman,
+      perPeriode: jenis.perPeriode,
     );
   }
 
@@ -148,23 +213,20 @@ abstract final class Dokumen {
       (await _laporanPdf(store, TabelDokumen.dari(store, jenis))).save();
 
   static Future<pw.Document> _laporanPdf(AppStore store, TabelDokumen tabel) async {
-    final (awal, akhir) = store.periodeLaporan;
     final dok = pw.Document(theme: await _tema());
     dok.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
         margin: const pw.EdgeInsets.all(40),
-        header: (_) => _kepala('${tabel.jenis.judul} · ${Format.rentangPanjang(awal, akhir)}', store.namaPemilik),
+        header: (_) => _kepala('${tabel.jenis.judul} · ${tabel.waktu}', store.namaPemilik),
         footer: (c) => pw.Text(
           'Dicetak ${Format.tanggalSingkat(store.hariIni)} · Halaman ${c.pageNumber} dari ${c.pagesCount}',
           style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey600),
         ),
         build: (_) => [
+          if (tabel.kalimat case final k?) pw.Padding(padding: const pw.EdgeInsets.only(bottom: 12), child: pw.Text(k)),
           if (tabel.baris.isEmpty)
-            pw.Padding(
-              padding: const pw.EdgeInsets.symmetric(vertical: 24),
-              child: pw.Text('Belum ada data pada periode ini.'),
-            )
+            pw.Padding(padding: const pw.EdgeInsets.symmetric(vertical: 24), child: pw.Text(tabel.pesanKosong))
           else
             pw.TableHelper.fromTextArray(
               headers: [for (final k in tabel.kolom) k.$1],
@@ -191,7 +253,6 @@ abstract final class Dokumen {
   }
 
   static Uint8List laporanExcel(AppStore store, TabelDokumen tabel) {
-    final (awal, akhir) = store.periodeLaporan;
     final buku = xl.Excel.createExcel();
     final namaLembar = tabel.jenis.judul;
     buku.rename(buku.getDefaultSheet()!, namaLembar);
@@ -199,7 +260,8 @@ abstract final class Dokumen {
     final tebal = xl.CellStyle(bold: true);
 
     lembar.appendRow([xl.TextCellValue('Mitra Maju Tani · ${tabel.jenis.judul}')]);
-    lembar.appendRow([xl.TextCellValue('Periode ${Format.rentangPanjang(awal, akhir)}')]);
+    lembar.appendRow([xl.TextCellValue('${tabel.jenis.perPeriode ? 'Periode' : 'Posisi'} ${tabel.waktu}')]);
+    if (tabel.kalimat case final k?) lembar.appendRow([xl.TextCellValue(k)]);
     final barisKepala = lembar.maxRows + 1; // satu baris kosong di atas tabel
     for (final (i, k) in tabel.kolom.indexed) {
       lembar.updateCell(

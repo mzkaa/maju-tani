@@ -27,6 +27,13 @@ import '../widgets/tombol.dart';
 
 const _bawah = 158.0 + 145 - 17;
 
+/// Label waktu di kepala layar: periode laporan, atau "Per [tanggal]" untuk dokumen posisi (piutang).
+String _labelWaktu(AppStore store, {required bool perPeriode, bool singkat = false}) {
+  if (!perPeriode) return 'Per ${Format.tanggalSingkat(store.hariIni)}';
+  final (awal, akhir) = store.periodeLaporan;
+  return _labelPeriode(awal, akhir, singkat: singkat);
+}
+
 /// Label periode laporan, mis. "Oktober 2026" atau "1 Okt – 5 Nov 2026".
 String _labelPeriode(DateTime awal, DateTime akhir, {bool singkat = false}) {
   final satuBulan =
@@ -301,6 +308,7 @@ class _CetakLaporanScreenState extends State<CetakLaporanScreen> {
       (JenisDokumen.penjualan, 'Pemasukan & pembayaran'),
       (JenisDokumen.rekapSayur, 'Berat & harga tiap komoditas'),
       (JenisDokumen.riwayatHarga, 'Naik-turun harga'),
+      (JenisDokumen.piutang, 'Sisa utang tiap pengepul'),
     ];
 
     return KerangkaHalaman(
@@ -332,12 +340,21 @@ class _CetakLaporanScreenState extends State<CetakLaporanScreen> {
               ChipPil(teks: 'Excel', aktif: !store.formatPdf, onTap: () => store.aturDokumen(pdf: false)),
             ],
           ),
-          IsianKaca(
-            label: 'Periode',
-            ikon: Ikon.calendar,
-            nilaiTetap: Format.rentangPanjang(awal, akhir),
-            onTap: () => context.push(Rute.pilihPeriode),
-          ),
+          // Piutang adalah posisi hari ini, jadi periode tidak berlaku.
+          if (store.jenisDokumen.perPeriode)
+            IsianKaca(
+              label: 'Periode',
+              ikon: Ikon.calendar,
+              nilaiTetap: Format.rentangPanjang(awal, akhir),
+              onTap: () => context.push(Rute.pilihPeriode),
+            )
+          else
+            IsianKaca(
+              label: 'Posisi',
+              ikon: Ikon.calendar,
+              nilaiTetap: 'Per ${Format.tanggalSingkat(store.hariIni)}',
+              onTap: () {},
+            ),
         ],
       ),
     );
@@ -422,7 +439,6 @@ class _PratinjauDokumenScreenState extends State<PratinjauDokumenScreen> {
   @override
   Widget build(BuildContext context) {
     final store = context.watch<AppStore>();
-    final (awal, akhir) = store.periodeLaporan;
     final tabel = TabelDokumen.dari(store, store.jenisDokumen);
     final kepala = AppText.gaya(11, FontWeight.w700, const Color(0x990F1F19), tinggi: 1.35);
     final isi = AppText.gaya(11, FontWeight.w500, const Color(0xE60F1F19), tinggi: 1.35);
@@ -439,7 +455,7 @@ class _PratinjauDokumenScreenState extends State<PratinjauDokumenScreen> {
     return KerangkaHalaman(
       header: HeaderRingkas(
         judul: 'Pratinjau Dokumen',
-        keterangan: '${tabel.jenis.judul} · ${_labelPeriode(awal, akhir, singkat: true)}',
+        keterangan: '${tabel.jenis.judul} · ${_labelWaktu(store, perPeriode: tabel.jenis.perPeriode, singkat: true)}',
         kiri: const TombolKembali(),
       ),
       bilahBawah: BilahTombol(
@@ -485,7 +501,7 @@ class _PratinjauDokumenScreenState extends State<PratinjauDokumenScreen> {
                           style: AppText.gaya(13, FontWeight.w800, AppColors.teksUtama, tinggi: 1.35),
                         ),
                         Text(
-                          '${tabel.jenis.judul} · ${_labelPeriode(awal, akhir)}',
+                          '${tabel.jenis.judul} · ${_labelWaktu(store, perPeriode: tabel.jenis.perPeriode)}',
                           style: AppText.gaya(11, FontWeight.w500, const Color(0x990F1F19), tinggi: 1.35),
                         ),
                       ],
@@ -494,16 +510,19 @@ class _PratinjauDokumenScreenState extends State<PratinjauDokumenScreen> {
                 ),
                 const SizedBox(height: 8),
                 const GarisTipis(warna: Color(0x1A0F1F19)),
+                if (tabel.kalimat case final k?) ...[
+                  const SizedBox(height: 8),
+                  Text(k, style: isi),
+                  const SizedBox(height: 8),
+                  const GarisTipis(warna: Color(0x1A0F1F19)),
+                ],
                 const SizedBox(height: 8),
                 baris([for (final k in tabel.kolom) k.$1], kepala),
                 for (final b in tabel.baris) ...[
                   const SizedBox(height: 8),
                   baris([for (final (i, v) in b.indexed) tabel.teks(i, v)], isi),
                 ],
-                if (tabel.baris.isEmpty) ...[
-                  const SizedBox(height: 8),
-                  Text('Belum ada data pada periode ini.', style: isi),
-                ],
+                if (tabel.baris.isEmpty) ...[const SizedBox(height: 8), Text(tabel.pesanKosong, style: isi)],
                 const SizedBox(height: 8),
                 const GarisTipis(warna: Color(0x1A0F1F19)),
                 for (final (i, (label, nilai)) in tabel.ringkasan.indexed) ...[
@@ -562,7 +581,8 @@ class DokumenBerhasilScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (awal, akhir) = context.watch<AppStore>().periodeLaporan;
+    final store = context.watch<AppStore>();
+    final akhir = store.periodeLaporan.$2;
     final f = file;
     final judul = f?.judul ?? JenisDokumen.penjualan.judul;
     final namaFile = f?.nama ?? 'Laporan-Penjualan-${DateFormat('MMM-y', 'id_ID').format(akhir)}.pdf';
@@ -574,7 +594,7 @@ class DokumenBerhasilScreen extends StatelessWidget {
     return KerangkaHalaman(
       header: HeaderRingkas(
         judul: 'Berhasil',
-        keterangan: '$judul · ${_labelPeriode(awal, akhir, singkat: true)}',
+        keterangan: '$judul · ${_labelWaktu(store, perPeriode: f?.perPeriode ?? true, singkat: true)}',
         kiri: const TombolKembali(),
       ),
       bilahBawah: BilahTombol(

@@ -141,11 +141,12 @@ class RekapSayurScreen extends StatelessWidget {
     final urutan = {for (final (i, k) in store.komoditas.indexed) k.nama: i};
     final sayur = r.perSayur.toList()..sort((a, b) => (urutan[a.nama] ?? 99).compareTo(urutan[b.nama] ?? 99));
 
-    RingkasanSayur? terbesar(int Function(RingkasanSayur s) nilai) =>
-        sayur.isEmpty ? null : sayur.reduce((a, b) => nilai(b) > nilai(a) ? b : a);
-    final panenTerbanyak = terbesar((s) => s.panenKg);
-    final hargaTertinggi = terbesar((s) => s.rataRataPerKg);
-    final belumTerbanyak = terbesar((s) => s.belumDibayar);
+    RingkasanSayur? terbesar(Iterable<RingkasanSayur> daftar, int Function(RingkasanSayur s) nilai) =>
+        daftar.isEmpty ? null : daftar.reduce((a, b) => nilai(b) > nilai(a) ? b : a);
+    final diambil = sayur.where((s) => s.diambilKg > 0);
+    final terbanyak = terbesar(diambil, (s) => s.diambilKg);
+    final hargaTertinggi = terbesar(diambil, (s) => s.rataRataPerKg);
+    final belumTerbanyak = r.belumTerbanyak;
 
     return KerangkaHalaman(
       header: HeaderRingkas(
@@ -170,19 +171,19 @@ class RekapSayurScreen extends StatelessWidget {
               BarisIkon(
                 ikon: Ikon.leaf,
                 warna: AppColors.hijauTua,
-                judul: 'Panen terbanyak',
-                keterangan: panenTerbanyak == null
-                    ? '-'
-                    : '${panenTerbanyak.nama} · ${Format.kg(panenTerbanyak.panenKg)} '
-                          '(${r.hasilPanenKg == 0 ? 0 : (panenTerbanyak.panenKg / r.hasilPanenKg * 100).round()}%)',
+                judul: 'Paling banyak diambil',
+                keterangan: terbanyak == null
+                    ? 'Belum ada yang diambil'
+                    : '${terbanyak.nama} · ${Format.kg(terbanyak.diambilKg)} '
+                          '(${(terbanyak.diambilKg / r.diambilKg * 100).round()}%)',
                 panah: false,
               ),
               BarisIkon(
                 ikon: Ikon.trendingUp,
                 warna: AppColors.biruIkonTambahan,
-                judul: 'Harga tertinggi',
+                judul: 'Harga rata-rata tertinggi',
                 keterangan: hargaTertinggi == null
-                    ? '-'
+                    ? 'Belum ada yang diambil'
                     : '${hargaTertinggi.nama} · ${Format.rupiah(hargaTertinggi.rataRataPerKg)}/kg',
                 panah: false,
               ),
@@ -190,14 +191,15 @@ class RekapSayurScreen extends StatelessWidget {
                 ikon: Ikon.hourglass,
                 warna: AppColors.oranyeAngka,
                 judul: 'Paling banyak belum dibayar',
-                keterangan: belumTerbanyak == null || belumTerbanyak.belumDibayar == 0
+                keterangan: belumTerbanyak == null
                     ? 'Semua sudah dibayar'
-                    : '${belumTerbanyak.nama} · ${Format.rupiah(belumTerbanyak.belumDibayar)}',
+                    : '${belumTerbanyak.nama} · ${Format.rupiah(belumTerbanyak.rupiah)}',
                 panah: false,
               ),
             ],
           ),
           const JudulKecil(label: 'PER SAYUR', judul: 'Rincian'),
+          Text('Belum dibayar dan stok: keadaan sampai hari ini.', style: AppText.sedang13Samar),
           for (final s in sayur) _KartuRekap(s),
         ],
       ),
@@ -215,15 +217,16 @@ class _KartuRekap extends StatelessWidget {
     final label = AppText.gaya(13, FontWeight.w500, const Color(0xA60F1F19)); // 65%
     final nilai = AppText.gaya(14, FontWeight.w700, AppColors.teksUtama);
     final baris = [
-      ('Kali panen', '${s.kaliPanen} kali', nilai),
-      ('Total panen', Format.kg(s.panenKg), nilai),
-      ('Terjual', Format.kg(s.terjualKg), nilai),
-      ('Rata-rata/kg', Format.rupiah(s.rataRataPerKg), nilai),
+      ('Panen', Format.kg(s.panenKg), nilai),
+      ('Diambil pengepul', Format.kg(s.diambilKg), nilai),
+      ('Nilai pengambilan', Format.rupiah(s.nilai), nilai.copyWith(color: AppColors.hijauTua)),
+      ('Harga rata-rata', s.diambilKg == 0 ? '-' : '${Format.rupiah(s.rataRataPerKg)}/kg', nilai),
       (
         'Belum dibayar',
         Format.rupiah(s.belumDibayar),
         nilai.copyWith(color: s.belumDibayar > 0 ? AppColors.oranyeAngka : AppColors.teksKeduaAlt),
       ),
+      ('Masih di stok', Format.kg(s.stokKg), nilai),
     ];
 
     return KotakKaca(
@@ -232,12 +235,7 @@ class _KartuRekap extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          BarisNilai(
-            label: s.nama,
-            nilai: Format.rupiah(s.penjualan),
-            gayaLabel: AppText.gaya(16, FontWeight.w800, AppColors.teksUtama),
-            gayaNilai: AppText.gaya(16, FontWeight.w800, AppColors.hijauTua),
-          ),
+          Text(s.nama, style: AppText.gaya(16, FontWeight.w800, AppColors.teksUtama)),
           const SizedBox(height: 10),
           for (final (i, (l, n, g)) in baris.indexed) ...[
             if (i > 0) const GarisTipis(),

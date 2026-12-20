@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:maju_tani/data/app_store.dart';
+import 'package:maju_tani/data/dokumen.dart';
 import 'package:maju_tani/router.dart';
 import 'package:provider/provider.dart';
 
@@ -16,7 +17,7 @@ void main() {
   testWidgets('pratinjau', (tester) async {
     const rute = String.fromEnvironment('RUTE', defaultValue: Rute.beranda);
     const keluar = String.fromEnvironment('KELUAR');
-    // Opsional: 'lalu' = periode laporan Bulan lalu; 'aktif' = saring komoditas aktif.
+    // Opsional: 'lalu' = periode laporan Bulan lalu; 'aktif' = saring komoditas aktif; 'piutang' = dokumen Piutang.
     const atur = String.fromEnvironment('ATUR');
     await siapkanLayarFigma(tester);
     tester.view.devicePixelRatio = 2;
@@ -30,6 +31,7 @@ void main() {
             final s = AppStore();
             if (atur == 'lalu') s.aturPeriode(PilihanPeriode.bulanLalu);
             if (atur == 'aktif') s.aturSaringKomoditas(true);
+            if (atur == 'piutang') s.aturDokumen(jenis: JenisDokumen.piutang);
             return s;
           },
           child: MaterialApp.router(debugShowCheckedModeBanner: false, routerConfig: buatRouter(awal: rute)),

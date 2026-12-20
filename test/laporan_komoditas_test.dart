@@ -4,7 +4,9 @@ import 'package:maju_tani/router.dart';
 import 'figma_helper.dart';
 
 void main() {
-  testWidgets('M11 Laporan sesuai Figma', (tester) async {
+  // Isi M11 dirancang ulang (20 Des 2026, ringkasan kalimat + tiga angka + rincian), jadi posisi di bawah chip periode
+  // bukan lagi dari Figma; header dan chip periode masih sama dengan Figma.
+  testWidgets('M11 Laporan', (tester) async {
     await siapkanLayarFigma(tester);
     await tampilkan(tester, Rute.laporan);
     cocokkanPosisi(tester, const {
@@ -14,22 +16,30 @@ void main() {
       'Bulan lalu': Offset(126.8, 151),
       'Pilih tanggal': Offset(216.1, 151),
       '1 Okt – 5 Nov 2026': Offset(42, 202),
-      'Total penjualan': Offset(34, 247),
-      'Rp 2.025.000': Offset(34, 269),
-      'Rata-rata Rp 5.400 per kg': Offset(34, 304),
-      'Rp 1.491.000': Offset(34, 377),
-      'Rp 534.000': Offset(201, 377),
-      '500 kg': Offset(304.7, 424),
-      'Penjualan per sayur': Offset(34, 489),
-      'Sawi': Offset(34, 522),
-      'Bayam': Offset(34, 568),
-      'Selada': Offset(34, 614),
-      'Daun Bawang': Offset(34, 660),
-      'Kangkung': Offset(34, 706),
-      'Unduh Laporan (PDF)': Offset(124.9, 781.5),
-      'Unduh Excel': Offset(235.9, 838.5),
-      'Keuntungan belum bisa dihitung karena biaya produksi belum dicatat.': Offset(41, 889),
+      'Ringkasan periode ini': Offset(34, 247),
+      'Uang sudah diterima': Offset(34, 430),
+      'Rp 1.491.000': Offset(34, 452),
+      'Belum dibayar': Offset(34, 514),
+      'Rp 534.000': Offset(34, 533),
+      'Masih di stok': Offset(201, 514),
+      '125 kg': Offset(201, 533),
+      'Rincian per sayur': Offset(34, 602.5),
+      'Unduh Laporan': Offset(149.6, 665.5),
+      'Rekap per Sayur': Offset(128.2, 722.5),
     });
+  });
+
+  testWidgets('M11 Rincian per sayur tertutup dulu, terbuka bila diketuk', (tester) async {
+    await siapkanLayarFigma(tester);
+    await tampilkan(tester, Rute.laporan);
+    expect(find.text('Nilai pengambilan'), findsNothing);
+    await tester.tap(find.text('Rincian per sayur'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Nilai pengambilan'), findsOneWidget);
+    expect(find.text('Rp 2.025.000'), findsOneWidget);
+    expect(find.text('Harga rata-rata'), findsOneWidget);
+    expect(find.text('Hasil panen'), findsOneWidget);
+    expect(find.text('Sawi'), findsOneWidget);
   });
 
   testWidgets('M12 Data Komoditas sesuai Figma', (tester) async {

@@ -121,9 +121,12 @@ void main() {
   testWidgets('M20 Rekap per Sayur', (t) async {
     await _uji(t, Rute.rekapSayur, const {
       'HAL PENTING': Offset(14, 142),
-      'Panen terbanyak': Offset(81, 206.5),
-      'Sawi · 225 kg (45%)': Offset(81, 227.5),
+      // Isi diubah 20 Des 2026: dasar angka = pengambilan di periode (bukan panen).
+      'Paling banyak diambil': Offset(81, 206.5),
+      'Sawi · 105 kg (28%)': Offset(81, 227.5),
+      'Harga rata-rata tertinggi': Offset(81, 275.5),
       'Daun Bawang · Rp 9.000/kg': Offset(81, 296.5),
+      'Paling banyak belum dibayar': Offset(81, 344.5),
       'Bayam · Rp 414.000': Offset(81, 365.5),
       'PER SAYUR': Offset(14, 410),
       'Rincian': Offset(14, 425),
@@ -197,12 +200,14 @@ void main() {
       'Laporan Penjualan': Offset(80, 187),
       'Rekap per Sayur': Offset(79, 265),
       'Riwayat Harga': Offset(79, 342),
-      'Format & periode': Offset(14, 405),
-      '✓ PDF': Offset(27, 448),
+      // Kartu keempat (Piutang Pengepul) tidak ada di Figma; semua yang di bawahnya turun 77 px (66 + jarak 11).
+      'Piutang Pengepul': Offset(79, 419),
+      'Format & periode': Offset(14, 482),
+      '✓ PDF': Offset(27, 525),
       // Tanda ✓ memakai font cadangan sehingga chip "PDF" sedikit lebih sempit.
-      'Excel': Offset(100.1, 448),
-      'Periode': Offset(14, 491),
-      '1 – 31 Oktober 2026': Offset(63, 545),
+      'Excel': Offset(100.1, 525),
+      'Periode': Offset(14, 568),
+      '1 – 31 Oktober 2026': Offset(63, 622),
       'Lihat Pratinjau': Offset(136.5, 727.5),
     });
   });
@@ -211,13 +216,14 @@ void main() {
     await _uji(t, Rute.pratinjauDokumen, siapkan: bulanLalu, const {
       'MITRA MAJU TANI': Offset(74, 159.5),
       'Laporan Penjualan · Oktober 2026': Offset(74, 177.5),
-      'Tanggal': Offset(28, 211),
-      'Jumlah': Offset(281.5, 211),
-      'Total penjualan': Offset(28, 335.5),
-      'Sudah dibayar': Offset(28, 363),
-      'Belum dibayar': Offset(28, 390),
-      'Dicetak 5 Nov 2026 · Halaman 1 dari 1': Offset(28, 417),
-      '1 halaman': Offset(27, 471),
+      // Kalimat ringkasan di atas tabel (20 Des 2026) menggeser isi di bawahnya.
+      'Tanggal': Offset(28, 288),
+      'Jumlah': Offset(281.5, 288),
+      'Nilai pengambilan': Offset(28, 389.5),
+      'Uang sudah diterima': Offset(28, 417),
+      'Belum dibayar (sampai hari ini)': Offset(28, 444),
+      'Dicetak 5 Nov 2026 · Halaman 1 dari 1': Offset(28, 471),
+      '1 halaman': Offset(27, 525),
       'Cetak': Offset(169.5, 727.5),
       'Unduh PDF': Offset(149.5, 786.5),
     });

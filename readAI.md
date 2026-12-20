@@ -102,15 +102,16 @@ menjadi **prakiraan harga bulan berjalan** (bulan kalender sesudah bulan lengkap
 | `lib/data/piutang.dart` | Hitungan piutang pengepul (`Piutang.hitung`, `PiutangPengepul`), dipakai `AppStore.piutangPengepul` |
 | `lib/data/prakiraan.dart` | Prakiraan bulanan (4 metode: Naive, rata-rata bergerak, pemulusan eksponensial, tren linear; uji mundur expanding-window, dipilih MAE terkecil, MAPE dilaporkan), untuk harga dan berat panen |
 | `lib/data/riwayat_prakiraan.dart` | `RiwayatPrakiraan`: validasi pengambilan, harga bulanan berbobot kg per **tanggal pengambilan**, dan pemilihan rangkaian bulan lengkap berurutan sebelum bulan target |
-| `lib/data/dokumen.dart` | Laporan PDF/Excel dan nota pembayaran |
+| `lib/data/dokumen.dart` | Laporan PDF/Excel (termasuk Piutang Pengepul) dan nota pembayaran |
 | `lib/data/kata_sandi.dart` | Hash dan pemeriksaan kata sandi |
 | `lib/data/format.dart` | Format rupiah dan tanggal |
 | `lib/data/sample_data.dart` | Data contoh untuk test & pratinjau (tanggal tetap 5 Nov 2026) |
-| `lib/models/` | `Transaksi`, `Pengambilan`, `Pembayaran`, `Komoditas`, `Notifikasi`, `DraftPanen`, `HargaBulanan`, `VolumeBulanan`, `Ringkasan`, `RingkasanSayur` |
+| `lib/models/` | `Transaksi`, `Pengambilan`, `Pembayaran`, `Komoditas`, `Notifikasi`, `DraftPanen`, `HargaBulanan`, `VolumeBulanan`, `RingkasanPeriode`, `RingkasanSayur` |
 | `lib/screens/` | Layar-layar aplikasi (lihat bagian 5) |
 | `lib/widgets/` | Komponen: kotak/isian kaca, header, nav bawah, grafik garis, cincin persen, kartu harga/transaksi, badge status, dll. Blur latar (`BackdropFilter`) hanya bila `KotakKaca.kaburKaca` diisi: kini tidak dipakai di layar mana pun (nav bawah dan bilah tombol memakai putih 90–92% tanpa blur). Layar dengan daftar panjang memakai `KerangkaHalaman.daftar`. |
 | `lib/theme/` | Warna, gradasi, bayangan, tipografi, ukuran tata letak |
-| `test/` | 19 file test unit & widget (layout dibandingkan dengan posisi di Figma; `sinkron_test.dart` memakai server tiruan) |
+| `test/` | 20 file test unit & widget (layout dibandingkan dengan posisi di Figma; `sinkron_test.dart` memakai server tiruan) |
+| `docs/analisis-data-bersama.md` | Analisis (bukan kode) data bersama pemilik dan anak: opsi satu akun dua HP vs akun terpisah dalam satu usaha, risiko, dan rekomendasi untuk capstone; menunggu keputusan pemilik |
 | `test_pratinjau/` | Render satu layar ke PNG untuk dibandingkan dengan Figma |
 | `screenshots/` | 16 screenshot iOS Simulator untuk dokumen capstone |
 | `CLAUDE.md` | Aturan untuk Claude Code: selalu perbarui `readAI.md` saat proyek berubah |
@@ -188,14 +189,19 @@ tombol + membuka Catat Panen dengan lingkaran menyebar.
   menampilkan "sudah diambil n kg"), ketuk membuka M09; tombol Catat panen baru. Stok kosong: "Stok kosong".
 - **Cari (M17):** cari catatan menurut nama sayur atau nama pengepul/pembeli, bisa digabung dengan saringan status
   (Semua / Belum dijual / Belum lunas / Lunas); menampilkan jumlah catatan ditemukan.
-- **Laporan (M11):** periode Bulan ini / Bulan lalu / Pilih tanggal (M24); total penjualan, rata-rata per kg, sudah vs belum dibayar,
-  hasil panen (terjual & di stok), penjualan per sayur; tombol Unduh Laporan (PDF), Rekap per Sayur, Unduh Excel, dan kartu **Piutang Pengepul** (total + jumlah pengepul, membuka M32) di bagian paling bawah.
+- **Laporan (M11, dirancang ulang 20 Des 2026):** periode Bulan ini / Bulan lalu / Pilih tanggal (M24); lalu (1) kartu **Ringkasan periode ini**: 3–4 kalimat bahasa
+  sehari-hari dari `kalimatRingkasan` (mis. "Pada periode ini pengepul mengambil 375 kg sayur. Uang yang sudah diterima Rp 1.491.000. Masih ada Rp 534.000 yang belum dibayar
+  oleh 2 pengepul. Sayur paling banyak diambil: Sawi."); (2) kartu angka utama: **Uang sudah diterima** (besar), **Belum dibayar**, **Masih di stok**; (3) kartu
+  **Rincian per sayur** yang tertutup dulu dan dibuka dengan diketuk (diambil pengepul, nilai pengambilan, harga rata-rata, hasil panen, batang per sayur);
+  (4) tombol **Unduh Laporan** (membuka Cetak & Unduh, di sana pilih PDF/Excel) dan **Rekap per Sayur**; (5) kartu **Piutang Pengepul** (total + jumlah pengepul, membuka M32) di bagian paling bawah.
+  Catatan "Keuntungan belum bisa dihitung…" dan tombol Unduh Excel terpisah sudah dihapus dari layar ini.
 - **Piutang Pengepul (M32, 18 Des 2026):** kartu total "Total belum dibayar" (jumlah pengepul dan catatan), lalu satu kartu per pengepul
   urut sisa utang terbesar: nama, "n catatan belum lunas", "sejak [tanggal jual tertua yang belum lunas]", sisa utang. Diketuk membuka
   rincian pengepul: sisa total, lalu satu kartu per catatan belum lunas (sayur, tanggal jual, status, tagihan, sudah dibayar, sisa);
   mengetuk catatan membuka Catat Pembayaran (M10). Bila tidak ada utang: "Semua pengepul sudah lunas" (rincian: "Sudah lunas semua").
-- **Rekap per Sayur (M20):** "Hal penting" (panen terbanyak, harga tertinggi, paling banyak belum dibayar) dan rincian tiap sayur
-  (kali panen, total panen, terjual, rata-rata/kg, belum dibayar); tombol Unduh Tabel (Excel).
+- **Rekap per Sayur (M20):** "Hal penting" (paling banyak diambil, harga rata-rata tertinggi [hanya sayur yang diambil], paling banyak belum dibayar [sampai hari ini]) dan rincian
+  tiap sayur (panen, diambil pengepul, nilai pengambilan, harga rata-rata, belum dibayar, masih di stok; dua yang terakhir keadaan sampai hari ini, tertulis satu baris
+  keterangan di atas kartu); tombol Unduh Tabel (Excel).
 - **Prakiraan Harga (M31, 3 Des 2026):** dibuka dengan mengetuk kartu prakiraan hijau di Beranda (langsung ke tab sayur di kartu).
   Chip **Semua** + satu chip per komoditas aktif (kini semua tampil, juga yang datanya belum cukup). Tab Semua: satu baris per sayur
   (bulan yang diramal, harga/kg, Naik/Turun n% dari bulan terakhir); sayur yang belum siap menampilkan "Prakiraan belum tersedia" + alasannya.
@@ -205,7 +211,7 @@ tombol + membuka Catat Panen dengan lingkaran menyebar.
 - **Riwayat Harga (M19):** pilih sayur, grafik harga per kg maksimal 6 bulan, catatan harga per bulan, grafik diberi titik prakiraan putus-putus (label bulan bertanda `*`),
   kartu **Prakiraan** bulan berjalan (harga, % perubahan, **perkiraan panen kg**, **potensi penjualan bruto** = harga × panen
   bila data panen ≥ 2 bulan, metode, jumlah periode uji, MAE/MAPE). Harga bulan berjalan diberi label "sementara" dan tidak dipakai model.
-- **Cetak & Unduh (M25–M27):** pilih jenis dokumen, format PDF/Excel, periode; pratinjau; Cetak / Unduh PDF / Bagikan;
+- **Cetak & Unduh (M25–M27):** pilih jenis dokumen (Laporan Penjualan, Rekap per Sayur, Riwayat Harga, **Piutang Pengepul**), format PDF/Excel, periode (untuk Piutang diganti kotak "Posisi: Per [hari ini]", tidak bisa diubah); pratinjau; Cetak / Unduh PDF / Bagikan;
   layar berhasil menampilkan nama file, ukuran, jumlah halaman, tombol Buka File.
 - **Komoditas (M12/M13/M21/M29):** daftar sayur dengan status aktif/nonaktif, tambah, ubah (nama, satuan, aktif), saring aktif/nonaktif.
   Mengganti nama sayur ikut mengganti nama di semua catatan lamanya.
@@ -243,9 +249,12 @@ migrasi otomatis: catatan yang sudah dijual menjadi satu pengambilan berid `p<id
   penulisan pengambilan terbaru. Urut sisa terbesar, bila sama yang tertuanya lebih lama dulu. Pengambilan dalam satu pengepul urut
   tanggal ambil tertua dulu. Tanpa batas periode (sama seperti "Belum dibayar" di Beranda).
 - **Periode ringkasan** Beranda/Laporan default: tanggal 1 bulan ini s.d. hari ini.
-  - "Uang masuk" dihitung dari **tanggal pembayaran** di periode itu.
-  - Hasil panen dan rekap laporan dihitung dari **tanggal panen** di periode itu.
-  - "Belum dibayar" = semua sisa tagihan, tanpa batas periode.
+  - "Uang masuk" / "Uang sudah diterima" dihitung dari **tanggal pembayaran** di periode itu.
+  - "Diambil pengepul" dan nilainya (Laporan, Rekap, dokumen) dihitung dari **tanggal pengambilan** di periode itu; "Hasil panen" dari **tanggal panen**.
+  - "Belum dibayar" = semua sisa tagihan, tanpa batas periode, dan **sama dengan total Piutang Pengepul (M32)**; "Masih di stok" = stok saat ini.
+  - Hitungannya di `RingkasanPeriode.hitung` (`lib/models/ringkasan.dart`); kalimat ringkasan di `kalimatRingkasan` (`lib/data/kalimat_laporan.dart`), bisa dites tanpa widget.
+    Aturan kalimat: tanpa data → "Belum ada pengambilan atau pembayaran…"; satu pengepul belum lunas disebut namanya, banyak → "oleh n pengepul"; tanpa utang → "Semua pengepul sudah lunas.";
+    satu sayur → "Sayur yang diambil: X.", lebih dari satu → "Sayur paling banyak diambil: X."; tidak ada kalimat yang menebak.
 - **Komoditas awal:** Sawi, Bayam, Kangkung, Selada, Daun Bawang. Nonaktif = tidak muncul di Catat Panen.
   `harga_acuan` dipakai sebagai harga terakhir bila sayur belum pernah terjual.
 
@@ -318,8 +327,14 @@ Diganti dengan versi teman pemilik pada 19 Des 2026 (patch `maju-tani-forecastin
   - Ukuran tampilan: Kecil 0,8 / **Sedang 0,88 (default)** / Normal 1,0 (= Figma).
   - Cadangkan data: mengirim salinan file database lewat lembar bagikan (simpan ke Files/Drive atau kirim ke HP lain),
     lalu mencatat tanggal terakhir dicadangkan.
-- **Dokumen:** jenis Laporan Penjualan, Rekap per Sayur, Riwayat Harga; format PDF atau Excel.
-  Nama file contoh `Laporan-Penjualan-Nov-2026.pdf`. Dibagikan lewat lembar bagikan sistem (di browser = diunduh).
+- **Dokumen:** jenis Laporan Penjualan, Rekap per Sayur, Riwayat Harga, **Piutang Pengepul**; format PDF atau Excel.
+  Laporan Penjualan dan Rekap per Sayur memuat kalimat ringkasan (`kalimatRingkasan`) di atas tabel dan ringkasan "Nilai pengambilan / Uang sudah diterima / Belum dibayar (sampai hari ini)".
+  Nama file contoh `Laporan-Penjualan-Nov-2026.pdf`.
+  **Piutang Pengepul** (`TabelDokumen.piutang`, 20 Des 2026) adalah jenis tersendiri karena isinya posisi saat dicetak, bukan isi suatu periode: kolom Pengepul /
+  Belum lunas (jumlah pengambilan) / Sisa utang / Sejak (tanggal ambil tertua), satu baris per pengepul urut sisa terbesar (sama dengan layar M32, datanya
+  dari `AppStore.piutangPengepul` = `Piutang.hitung`, tanpa hitung ulang), ditutup baris **Total piutang**. Kepala dokumen "per [tanggal cetak]" (Excel: "Posisi per …"),
+  nama file memuat tanggal cetak (`Piutang-Pengepul-5-Nov-2026.pdf`). Bila tidak ada utang: tanpa total, tertulis "Semua pengepul sudah lunas."
+  Pengambilan tanpa nama tergabung di "Tanpa nama". Pratinjau, PDF, dan Excel memakai satu `TabelDokumen`, jadi isinya sama. Dibagikan lewat lembar bagikan sistem (di browser = diunduh).
   Nota pembayaran (M28) bisa dibagikan ke WhatsApp.
 
 ## 10. Menjalankan aplikasi
@@ -373,7 +388,7 @@ Saat `flutter run` berjalan: `r` hot reload, `R` hot restart, `q` berhenti.
 
 - **18 Des 2026 (setelah model stok):** `flutter analyze` bersih; `flutter test` lulus semua (112 test).
 - **19 Des 2026 (setelah patch prakiraan):** `flutter analyze` bersih; `flutter test` lulus semua (116 test).
-- **20 Des 2026 (setelah grafik per pengambilan):** `flutter analyze` bersih; `flutter test` lulus semua (120 test).
+- **20 Des 2026 (setelah Laporan dirancang ulang):** `flutter analyze` bersih; `flutter test` lulus semua (137 test).
 - **18 Des 2026 (setelah ringan di HP):** `flutter analyze` → *No issues found*; `flutter test` → **102 test lulus** semua.
 - 18 Des 2026 (setelah Piutang Pengepul): 98 test lulus.
 - 3 Des 2026 (setelah prakiraan panen/pendapatan): 82 test lulus.
@@ -416,8 +431,8 @@ Saat `flutter run` berjalan: `r` hot reload, `R` hot restart, `q` berhenti.
 - Akun lokal lama (mis. `azkaazkiyaa` di simulator) tidak ada di server; setelah masuk dengan akun server, data HP itu ikut
   terkirim ke akun server tersebut.
 - Belum ada tanda di layar apakah data sudah tersinkron.
-- Laporan menghitung catatan menurut **tanggal panen**, sedangkan "uang masuk" menurut **tanggal pembayaran**. Ini disengaja,
-  tapi perlu dijelaskan bila angka keduanya dibandingkan.
+- Laporan memakai tanggal kejadian masing-masing: pengambilan menurut tanggal ambil, uang menurut tanggal bayar, hasil panen menurut tanggal panen. "Belum dibayar" dan
+  "Masih di stok" selalu keadaan sampai hari ini (bukan per periode), jadi tidak berubah saat periode diganti.
 - Prakiraan memakai rata-rata bulanan **berbobot kg** per tanggal pengambilan, hanya dari bulan lengkap yang berurutan (bulan kosong memutus rangkaian, tidak dilewati).
 - Excel tidak punya jumlah halaman; dokumen di browser diunduh, bukan dibuka lembar bagikan.
 - `AppStore()` tanpa database = mode data contoh (dipakai test/pratinjau); tanggal "hari ini" di mode itu tetap 5 Nov 2026.
@@ -448,6 +463,21 @@ Saat `flutter run` berjalan: `r` hot reload, `R` hot restart, `q` berhenti.
 ## 16. Riwayat perubahan
 
 Catatan terbaru di atas.
+
+- **20 Des 2026**: **Laporan (M11) dan Rekap per Sayur (M20) dirancang ulang agar mudah dipahami** (disetujui pemilik): ringkasan 3–4 kalimat bahasa sehari-hari di atas Laporan,
+  tiga angka besar (Uang sudah diterima, Belum dibayar, Masih di stok), rincian per sayur yang bisa dibuka, satu tombol Unduh Laporan. Dasar angka diseragamkan dengan Beranda dan
+  Piutang (pengambilan menurut tanggal ambil, uang menurut tanggal bayar, belum dibayar dan stok sampai hari ini), sehingga "Belum dibayar" tidak lagi berbeda dengan M32.
+  Model `Ringkasan` diganti `RingkasanPeriode` (`lib/models/ringkasan.dart`), kalimat di `lib/data/kalimat_laporan.dart`. Dokumen Laporan Penjualan dan Rekap per Sayur
+  memakai angka dan istilah baru (Nilai pengambilan, Uang sudah diterima, Belum dibayar (sampai hari ini)) dan memuat kalimat ringkasan di bagian atas (PDF, Excel, pratinjau);
+  baris Laporan Penjualan kini per pengambilan. Test: `ringkasan_laporan_test.dart` baru (10 + 1), test posisi M11/M20/M26 dan `dokumen_test.dart` disesuaikan (137 test). Tanpa perubahan skema.
+
+- **20 Des 2026**: Menambah `docs/analisis-data-bersama.md` (analisis saja, tidak ada perubahan kode/skema): dua opsi data bersama pemilik dan anak, risiko (terutama sinkronisasi
+  menimpa seluruh baris `transaksi` beserta pengambilan dan pembayarannya), perkiraan pekerjaan, cara uji, dan rekomendasi. Menunggu keputusan pemilik.
+
+- **20 Des 2026**: **Piutang Pengepul masuk dokumen PDF/Excel** sebagai jenis dokumen keempat (`JenisDokumen.piutang`, `TabelDokumen.piutang`): tabel per pengepul + Total
+  piutang, "per [tanggal cetak]" menggantikan periode (M25 menampilkan kotak "Posisi" tetap), nama file memakai tanggal cetak. `FileDokumen.perPeriode` dan
+  `TabelDokumen.waktu/pesanKosong` ditambahkan. Dipilih jenis tersendiri, bukan bagian laporan, karena piutang tidak per periode. Posisi di M25 untuk bagian di bawah
+  kartu jenis turun 77 px (test `layar_tambahan_test.dart` disesuaikan). 6 test baru di `dokumen_test.dart` (126 test). Tanpa perubahan skema.
 
 - **20 Des 2026**: Teks panjang soal kesiapan data prakiraan diganti **indikator visual** `ProgresBulan` (dua lingkaran terisi centang sesuai jumlah
   bulan lengkap + "0/2 bulan") di kartu Beranda, kartu per sayur di tab Semua M31, dan kartu Kesiapan data. `statusPrakiraanHarga` dihapus,
