@@ -5,6 +5,7 @@ import '../data/prakiraan.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_gradients.dart';
 import '../theme/app_text.dart';
+import 'app_icon.dart';
 import 'kotak_kaca.dart';
 import 'layar_tambahan.dart';
 
@@ -182,7 +183,6 @@ class KartuPrakiraan extends StatelessWidget {
   }
 }
 
-
 /// Menjelaskan data yang layak dan alasan prediksi belum tersedia.
 class KartuKelayakanPrakiraan extends StatelessWidget {
   const KartuKelayakanPrakiraan({super.key, required this.status, required this.tidakValid});
@@ -201,9 +201,45 @@ class KartuKelayakanPrakiraan extends StatelessWidget {
         Text(status, style: AppText.barisKeterangan),
         if (tidakValid > 0) ...[
           const SizedBox(height: 6),
-          Text('$tidakValid penjualan dilewati karena harga, berat, atau tanggal tidak valid. Periksa catatan asli.',
-            style: AppText.barisKeterangan),
+          Text(
+            '$tidakValid penjualan dilewati karena harga, berat, atau tanggal tidak valid. Periksa catatan asli.',
+            style: AppText.barisKeterangan,
+          ),
         ],
+      ],
+    ),
+  );
+}
+
+/// Pengganti kartu prakiraan hijau di Beranda bila prakiraan belum bisa dihitung: tetap memberi jalan
+/// ke layar Prakiraan Harga yang menjelaskan alasannya.
+class KartuPrakiraanBelumSiap extends StatelessWidget {
+  const KartuPrakiraanBelumSiap({super.key, required this.sayur, required this.status, required this.onTap});
+  final String sayur;
+  final String status;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => KotakKaca(
+    radius: 19,
+    padding: const EdgeInsets.all(14),
+    onTap: onTap,
+    label: 'Prakiraan harga $sayur belum tersedia',
+    child: Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Prakiraan harga $sayur', style: AppText.gaya(16, FontWeight.w800, AppColors.teksUtama)),
+              const SizedBox(height: 4),
+              Text('Belum tersedia', style: AppText.barisKeterangan),
+              Text(status, style: AppText.sedang13Samar),
+            ],
+          ),
+        ),
+        const SizedBox(width: 10),
+        const AppIcon(Ikon.chevronRight, size: 18, color: AppColors.teksKedua),
       ],
     ),
   );

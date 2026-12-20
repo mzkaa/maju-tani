@@ -40,6 +40,10 @@ class _GrafikPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     _garisBantu(canvas, size);
+    if (nilai.length == 1) {
+      _titikTunggal(canvas, size);
+      return;
+    }
     if (nilai.length < 2) return;
 
     // Skala: bawah dibulatkan ke ribuan, atas = nilai tertinggi + 3%.
@@ -91,6 +95,33 @@ class _GrafikPainter extends CustomPainter {
     canvas.drawCircle(akhir, 3.5, Paint()..color = AppColors.hijauTua);
 
     if (prakiraan != null) _gambarPrakiraan(canvas, akhir, dataTitik.last);
+  }
+
+  /// Baru satu bulan data: satu titik di tengah dan garis putus-putus pudar ke kanan, menunggu bulan berikutnya.
+  void _titikTunggal(Canvas canvas, Size size) {
+    const y = 70.0;
+    const x = 20.0;
+    final pudar = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3
+      ..strokeCap = StrokeCap.round
+      ..color = const Color(0x4D327C53);
+    final ujung = size.width - 24;
+    for (var d = x + 18; d + 5 < ujung - 10; d += 11) {
+      canvas.drawLine(Offset(d, y), Offset(d + 5, y), pudar);
+    }
+    canvas.drawCircle(Offset(ujung, y), 6.5, Paint()..color = const Color(0xFFFFFFFF));
+    canvas.drawCircle(
+      Offset(ujung, y),
+      5,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.5
+        ..color = const Color(0x4D327C53),
+    );
+    canvas.drawCircle(const Offset(x, y), 13, Paint()..color = const Color(0x33327C53));
+    canvas.drawCircle(const Offset(x, y), 6.5, Paint()..color = const Color(0xFFFFFFFF));
+    canvas.drawCircle(const Offset(x, y), 3.5, Paint()..color = AppColors.hijauTua);
   }
 
   /// Garis putus-putus dari nilai terakhir ke titik prakiraan, berujung lingkaran kosong.

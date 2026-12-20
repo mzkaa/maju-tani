@@ -184,6 +184,27 @@ void main() {
     expect(find.text('Belum pernah'), findsOneWidget);
   });
 
+  testWidgets('Beranda tanpa data harga: kartu prakiraan belum siap membuka layar Prakiraan Harga', (tester) async {
+    await siapkanLayarFigma(tester);
+    final store = (await tester.runAsync(buka))!;
+    await tester.runAsync(() => store.buatAkun('pemilik', 'panen2026'));
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: store,
+        child: MaterialApp.router(routerConfig: buatRouter(awal: Rute.beranda)),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Prakiraan harga Sawi'), findsOneWidget);
+    expect(find.text('Belum tersedia'), findsOneWidget);
+    await tester.tap(find.text('Prakiraan harga Sawi'));
+    await tester.pumpAndSettle();
+    expect(find.text('Prakiraan Harga'), findsOneWidget);
+    expect(find.text('Prakiraan belum tersedia'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Lengkapi Penjualan: berat terjual terisi berat panen, tinggal isi harga', (tester) async {
     await siapkanLayarFigma(tester);
     final store = (await tester.runAsync(buka))!;

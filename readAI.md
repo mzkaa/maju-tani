@@ -373,6 +373,7 @@ Saat `flutter run` berjalan: `r` hot reload, `R` hot restart, `q` berhenti.
 
 - **18 Des 2026 (setelah model stok):** `flutter analyze` bersih; `flutter test` lulus semua (112 test).
 - **19 Des 2026 (setelah patch prakiraan):** `flutter analyze` bersih; `flutter test` lulus semua (116 test).
+- **20 Des 2026 (setelah kartu prakiraan belum siap):** `flutter analyze` bersih; `flutter test` lulus semua (117 test).
 - **18 Des 2026 (setelah ringan di HP):** `flutter analyze` → *No issues found*; `flutter test` → **102 test lulus** semua.
 - 18 Des 2026 (setelah Piutang Pengepul): 98 test lulus.
 - 3 Des 2026 (setelah prakiraan panen/pendapatan): 82 test lulus.
@@ -448,8 +449,18 @@ Saat `flutter run` berjalan: `r` hot reload, `R` hot restart, `q` berhenti.
 
 Catatan terbaru di atas.
 
+- **20 Des 2026**: Kartu grafik harga (`KartuHarga`) kini punya tampilan **grafik belum lengkap** untuk data baru satu bulan atau bulan yang
+  berlubang: satu titik harga terakhir, garis putus-putus pudar ke kanan, dan keterangan singkat ("Garis harga muncul setelah ada harga 2 bulan" /
+  "Ada bulan tanpa catatan") menggantikan teks abu-abu polos; hanya bulan terakhir yang diberi label. `GrafikGaris` menggambar satu titik bila
+  `nilai` berisi satu angka (`_titikTunggal`). Grafik penuh (≥ 2 bulan berurutan) tidak berubah.
+
+- **20 Des 2026**: Beranda mendapat kartu **"Prakiraan harga [sayur]: Belum tersedia"** (`KartuPrakiraanBelumSiap` di `kartu_prakiraan.dart`) yang tampil
+  menggantikan kartu hijau bila prakiraan belum bisa dihitung (mis. belum ada pengambilan berharga). Isinya alasan dari
+  `AppStore.statusPrakiraanHarga`; diketuk membuka layar Prakiraan Harga (M31, tab Semua). Sebelumnya, akun dengan data sedikit tidak punya
+  pintu masuk ke M31. Hanya tampil bila ada komoditas aktif. Test baru di `database_test.dart` (117 test lulus).
+
 - **20 Des 2026**: Deploy otomatis Vercel dari GitHub terbukti jalan (build Flutter di server Vercel lewat `vercel.json` berhasil untuk push
-  `3596451`); catatan "belum diuji" diperbarui. Tanpa perubahan kode.
+  `3596451`); catatan "belum diuji" diperbarui.
 
 - **19 Des 2026**: Fitur **prakiraan diganti dengan patch dari teman pemilik** (`maju-tani-forecasting.patch`, diterapkan bersih dengan `git apply`
   karena dasarnya sama dengan HEAD): `lib/data/riwayat_prakiraan.dart` baru (validasi + harga per tanggal pengambilan + rangkaian bulan
