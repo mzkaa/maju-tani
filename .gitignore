@@ -49,3 +49,6 @@ app.*.map.json
 
 # Environment (kunci Supabase, jangan di-commit)
 .env
+
+# Salinan APK yang disimpan sendiri (tidak ikut repo)
+/apk/

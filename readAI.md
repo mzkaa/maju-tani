@@ -379,6 +379,8 @@ flutter build apk --release --dart-define-from-file=.env
 Hasil: `build/app/outputs/flutter-apk/app-release.apk` (±68 MB, semua jenis prosesor). Versi kecil per prosesor:
 `flutter build apk --release --split-per-abi --dart-define-from-file=.env` → `app-arm64-v8a-release.apk` (±24 MB, untuk
 hampir semua HP Android sekarang), `app-armeabi-v7a-release.apk` (HP lama), `app-x86_64-release.apk` (emulator).
+Folder `build/` ditimpa tiap build dan boleh dihapus kapan saja (isinya hasil kompilasi, ±5 GB bila dibiarkan). Salinan APK yang ingin disimpan ada di `apk/` (diabaikan git),
+mis. `apk/maju-tani-20-des-2026-arm64.apk`.
 Paket `com.majutani.maju_tani`, label "Maju Tani", versi 1.0.0 (1), minSdk 24 (Android 7). Ditandatangani **kunci debug**
 laptop ini (`CN=Android Debug`); APK dari laptop lain tidak bisa dipasang menimpa versi ini.
 
@@ -444,7 +446,7 @@ Saat `flutter run` berjalan: `r` hot reload, `R` hot restart, `q` berhenti.
 - Mengembalikan (restore) data dari file cadangan.
 - Pengingat harian "lengkapi harga".
 - Nomor WhatsApp tim pengembang di menu Akun.
-- APK belum pernah dicoba di HP Android asli/emulator (build terakhir 18 Des 2026). Distribusi direncanakan lewat GitHub Releases/Google Drive.
+- APK belum pernah dicoba di HP Android asli/emulator (build terakhir 20 Des 2026, memuat semua perubahan sampai commit `dc1e54e`). Distribusi direncanakan lewat GitHub Releases/Google Drive.
 - Ikon iOS (`ios/Runner/Assets.xcassets/AppIcon.appiconset`) masih logo Flutter bawaan.
 - Keystore rilis sendiri (APK masih ditandatangani kunci debug laptop ini).
 
@@ -463,6 +465,8 @@ Saat `flutter run` berjalan: `r` hot reload, `R` hot restart, `q` berhenti.
 ## 16. Riwayat perubahan
 
 Catatan terbaru di atas.
+
+- **20 Des 2026**: Folder `build/` dihapus (±5,4 GB) dan APK dibangun ulang (`--split-per-abi`, `.env`) dari kode terbaru; salinan arm64 disimpan di `apk/` (masuk `.gitignore`). Tanpa perubahan kode.
 
 - **20 Des 2026**: **Laporan (M11) dan Rekap per Sayur (M20) dirancang ulang agar mudah dipahami** (disetujui pemilik): ringkasan 3–4 kalimat bahasa sehari-hari di atas Laporan,
   tiga angka besar (Uang sudah diterima, Belum dibayar, Masih di stok), rincian per sayur yang bisa dibuka, satu tombol Unduh Laporan. Dasar angka diseragamkan dengan Beranda dan
