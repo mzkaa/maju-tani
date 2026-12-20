@@ -183,40 +183,85 @@ class KartuPrakiraan extends StatelessWidget {
   }
 }
 
-/// Menjelaskan data yang layak dan alasan prediksi belum tersedia.
+/// Kemajuan data: satu lingkaran per bulan yang dibutuhkan ([Prakiraan.minimumData]), terisi sesuai [jumlah].
+class ProgresBulan extends StatelessWidget {
+  const ProgresBulan({super.key, required this.jumlah, this.label});
+  final int jumlah;
+
+  /// Teks di samping lingkaran; bawaan "n/2 bulan".
+  final String? label;
+
+  @override
+  Widget build(BuildContext context) {
+    const target = Prakiraan.minimumData;
+    final terisi = jumlah.clamp(0, target);
+    return Semantics(
+      label: '$terisi dari $target bulan data',
+      excludeSemantics: true,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < target; i++) ...[
+            if (i > 0) const SizedBox(width: 5),
+            Container(
+              width: 20,
+              height: 20,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: i < terisi ? AppColors.hijauTua : const Color(0x8CFFFFFF),
+                border: i < terisi ? null : Border.all(color: const Color(0x4D11452E), width: 1.5),
+              ),
+              child: i < terisi ? const AppIcon(Ikon.check, size: 12, color: Color(0xFFFFFFFF)) : null,
+            ),
+          ],
+          const SizedBox(width: 8),
+          Text(label ?? '$terisi/$target bulan', style: AppText.gaya(13, FontWeight.w700, AppColors.teksKeduaAlt)),
+        ],
+      ),
+    );
+  }
+}
+
+/// Kesiapan data di layar prakiraan: kemajuan bulan dan satu keterangan pendek.
 class KartuKelayakanPrakiraan extends StatelessWidget {
-  const KartuKelayakanPrakiraan({super.key, required this.status, required this.tidakValid});
-  final String status;
+  const KartuKelayakanPrakiraan({super.key, required this.jumlah, required this.tidakValid});
+  final int jumlah;
   final int tidakValid;
 
   @override
-  Widget build(BuildContext context) => KotakKaca(
-    radius: 19,
-    padding: const EdgeInsets.all(14),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text('Kesiapan data', style: AppText.gaya(16, FontWeight.w800, AppColors.teksUtama)),
-        const SizedBox(height: 6),
-        Text(status, style: AppText.barisKeterangan),
-        if (tidakValid > 0) ...[
-          const SizedBox(height: 6),
-          Text(
-            '$tidakValid penjualan dilewati karena harga, berat, atau tanggal tidak valid. Periksa catatan asli.',
-            style: AppText.barisKeterangan,
+  Widget build(BuildContext context) {
+    final keterangan = jumlah < Prakiraan.minimumData
+        ? 'Butuh 2 bulan lengkap berurutan'
+        : jumlah < Prakiraan.minimumUjiMundur
+        ? 'Estimasi awal, belum diuji'
+        : 'Cukup untuk menguji metode';
+    return KotakKaca(
+      radius: 19,
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(child: Text('Kesiapan data', style: AppText.gaya(16, FontWeight.w800, AppColors.teksUtama))),
+              ProgresBulan(jumlah: jumlah),
+            ],
           ),
+          const SizedBox(height: 6),
+          Text(keterangan, style: AppText.sedang13Samar),
+          if (tidakValid > 0) Text('$tidakValid catatan dilewati (data tidak valid)', style: AppText.sedang13Samar),
         ],
-      ],
-    ),
-  );
+      ),
+    );
+  }
 }
 
-/// Pengganti kartu prakiraan hijau di Beranda bila prakiraan belum bisa dihitung: tetap memberi jalan
-/// ke layar Prakiraan Harga yang menjelaskan alasannya.
+/// Pengganti kartu prakiraan hijau di Beranda bila prakiraan belum bisa dihitung: tetap memberi jalan ke layar
+/// Prakiraan Harga.
 class KartuPrakiraanBelumSiap extends StatelessWidget {
-  const KartuPrakiraanBelumSiap({super.key, required this.sayur, required this.status, required this.onTap});
+  const KartuPrakiraanBelumSiap({super.key, required this.sayur, required this.jumlah, required this.onTap});
   final String sayur;
-  final String status;
+  final int jumlah;
   final VoidCallback onTap;
 
   @override
@@ -232,9 +277,8 @@ class KartuPrakiraanBelumSiap extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text('Prakiraan harga $sayur', style: AppText.gaya(16, FontWeight.w800, AppColors.teksUtama)),
-              const SizedBox(height: 4),
-              Text('Belum tersedia', style: AppText.barisKeterangan),
-              Text(status, style: AppText.sedang13Samar),
+              const SizedBox(height: 8),
+              ProgresBulan(jumlah: jumlah),
             ],
           ),
         ),

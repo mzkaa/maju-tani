@@ -171,7 +171,7 @@ class _Isi extends StatelessWidget {
               child: _KartuSaldo(),
             ),
             const SizedBox(height: 25 + 20),
-            const Padding(padding: EdgeInsets.fromLTRB(AppLayout.tepi, 0, AppLayout.tepi, 94), child: _Seksi()),
+            const Padding(padding: EdgeInsets.fromLTRB(AppLayout.tepi, 0, AppLayout.tepi, 160), child: _Seksi()),
           ],
         ),
       ],
@@ -375,7 +375,7 @@ class _Seksi extends StatelessWidget {
             const SizedBox(height: 28),
             KartuPrakiraanBelumSiap(
               sayur: sayur,
-              status: store.statusPrakiraanHarga(sayur),
+              jumlah: store.jumlahBulanPrakiraan(sayur),
               onTap: () => context.push(Rute.prakiraan),
             ),
           ],
@@ -397,6 +397,7 @@ class _Seksi extends StatelessWidget {
           JudulSeksi(judul: 'Harga $sayur per kg'),
           const SizedBox(height: 12),
           KartuHarga(
+            titik: store.hargaPerPengambilan(sayur),
             riwayat: store.riwayatHarga(sayur),
             sementara: store.riwayatHarga(sayur).last.bulan == store.targetPrakiraan,
             onTap: () => context.push(Rute.riwayatHarga),

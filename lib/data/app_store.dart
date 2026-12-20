@@ -409,6 +409,10 @@ class AppStore extends ChangeNotifier {
   List<HargaBulanan> riwayatHarga(String komoditas) =>
       _hargaContoh?[komoditas] ?? RiwayatPrakiraan.harga(_transaksiSayur(komoditas), hariIni);
 
+  /// Harga tiap pengambilan (bukan rata-rata bulanan), untuk grafik garis saat data bulanan belum cukup.
+  List<({DateTime tanggal, int hargaPerKg})> hargaPerPengambilan(String komoditas) =>
+      RiwayatPrakiraan.hargaPerPengambilan(_transaksiSayur(komoditas), hariIni);
+
   /// Target adalah bulan berjalan, setelah bulan kalender terakhir yang selesai.
   /// Catatan pada bulan ini tetap ditampilkan sebagai sementara, tidak melatih model.
   DateTime get targetPrakiraan => RiwayatPrakiraan.awalBulan(hariIni);
@@ -421,16 +425,8 @@ class AppStore extends ChangeNotifier {
     (jumlah, t) => jumlah + t.pengambilan.where((p) => !RiwayatPrakiraan.pengambilanValid(t, p, hariIni)).length,
   );
 
-  String statusPrakiraanHarga(String komoditas) {
-    final jumlah = dataPrakiraanHarga(komoditas).length;
-    if (jumlah < Prakiraan.minimumData) {
-      return 'Perlu 2 bulan lengkap berurutan sampai bulan lalu. Saat ini: $jumlah bulan. Bulan tanpa data tidak diisi nol.';
-    }
-    if (jumlah < Prakiraan.minimumUjiMundur) {
-      return '$jumlah bulan lengkap tersedia. Estimasi awal, belum cukup untuk menguji metode.';
-    }
-    return '$jumlah bulan lengkap tersedia. Hasil uji mundur bersifat indikatif, bukan jaminan.';
-  }
+  /// Jumlah bulan lengkap berurutan (sampai bulan lalu) yang bisa dipakai model.
+  int jumlahBulanPrakiraan(String komoditas) => dataPrakiraanHarga(komoditas).length;
 
   HasilPrakiraan? prakiraanHarga(String komoditas) =>
       Prakiraan.hitung([for (final h in dataPrakiraanHarga(komoditas)) h.hargaPerKg]);

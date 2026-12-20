@@ -6,6 +6,7 @@ import '../theme/app_gradients.dart';
 import '../theme/app_text.dart';
 import 'app_icon.dart';
 import 'grafik_garis.dart';
+import 'kartu_prakiraan.dart';
 import 'kotak_kaca.dart';
 
 /// Kartu harga per kg: harga terakhir, lencana perubahan, grafik 6 bulan,
@@ -18,6 +19,7 @@ class KartuHarga extends StatelessWidget {
     this.bulanPrakiraan,
     this.onTap,
     this.sementara = false,
+    this.titik = const [],
   });
 
   final List<HargaBulanan> riwayat;
@@ -27,6 +29,9 @@ class KartuHarga extends StatelessWidget {
   final DateTime? bulanPrakiraan;
   final VoidCallback? onTap;
   final bool sementara;
+
+  /// Harga per pengambilan; dipakai untuk grafik garis saat data bulanan belum cukup (butuh ≥ 2 titik).
+  final List<({DateTime tanggal, int hargaPerKg})> titik;
 
   @override
   Widget build(BuildContext context) {
@@ -65,37 +70,65 @@ class KartuHarga extends StatelessWidget {
               if (perubahan != null && berurutan && !sementara) _LencanaPerubahan(persen: perubahan),
             ],
           ),
-          if (sementara) Text('Harga bulan berjalan (sementara)', style: AppText.sedang13Samar),
           const SizedBox(height: 12),
-          if (grafikPenuh)
-            GrafikGaris(nilai: nilai, prakiraan: prakiraan)
-          else
-            _GrafikBelumLengkap(
-              terakhir: nilai.last,
-              keterangan: nilai.length < 2 ? 'Garis harga muncul setelah ada harga 2 bulan' : 'Ada bulan tanpa catatan',
-            ),
-          const SizedBox(height: 12),
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            spacing: 6,
-            runSpacing: 4,
-            children: [
-              // Grafik belum lengkap: hanya bulan terakhir (satu titik) yang diberi label.
-              for (final (i, h) in riwayat.indexed)
-                if (grafikPenuh || i == riwayat.length - 1)
+          if (grafikPenuh) ...[
+            GrafikGaris(nilai: nilai, prakiraan: prakiraan),
+            const SizedBox(height: 12),
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                for (final (i, h) in riwayat.indexed)
                   Text(
                     '${Format.bulanPendek(h.bulan)}${sementara && i == riwayat.length - 1 ? '~' : ''}',
                     style: i == riwayat.length - 1 && prakiraan == null
                         ? AppText.bulanGrafikAktif
                         : AppText.bulanGrafik,
                   ),
-              if (prakiraan != null && bulanPrakiraan != null)
-                Text('${Format.bulanPendek(bulanPrakiraan!)}*', style: AppText.bulanGrafikAktif),
-            ],
-          ),
+                if (prakiraan != null && bulanPrakiraan != null)
+                  Text('${Format.bulanPendek(bulanPrakiraan!)}*', style: AppText.bulanGrafikAktif),
+              ],
+            ),
+          ] else if (titik.length >= 2) ...[
+            // Data bulanan belum cukup: garis dari harga tiap pengambilan.
+            GrafikGaris(nilai: [for (final t in titik) t.hargaPerKg]),
+            const SizedBox(height: 12),
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                for (final (i, t) in titik.indexed)
+                  Text(
+                    Format.tanggalPendekTanpaNol(t.tanggal),
+                    style: i == titik.length - 1 ? AppText.bulanGrafikAktif : AppText.bulanGrafik,
+                  ),
+              ],
+            ),
+          ] else
+            // Belum cukup untuk grafik: tanpa area kosong, cukup bulan dan kemajuannya.
+            Row(
+              children: [
+                ProgresBulan(jumlah: _bulanBerurutanTerakhir),
+                const Spacer(),
+                Text(Format.bulanPendek(riwayat.last.bulan), style: AppText.bulanGrafikAktif),
+              ],
+            ),
         ],
       ),
     );
+  }
+
+  /// Jumlah bulan berurutan yang berakhir di bulan terakhir; grafik butuh 2.
+  int get _bulanBerurutanTerakhir {
+    var n = 1;
+    for (var i = riwayat.length - 1; i > 0; i--) {
+      final b = riwayat[i - 1].bulan;
+      if (riwayat[i].bulan != DateTime(b.year, b.month + 1)) break;
+      n++;
+    }
+    return n;
   }
 }
 
@@ -122,27 +155,3 @@ class _LencanaPerubahan extends StatelessWidget {
 }
 
 /// Grafik yang belum bisa digambar penuh: satu titik harga terakhir dan keterangan singkat.
-class _GrafikBelumLengkap extends StatelessWidget {
-  const _GrafikBelumLengkap({required this.terakhir, required this.keterangan});
-
-  final int terakhir;
-  final String keterangan;
-
-  @override
-  Widget build(BuildContext context) {
-    return Stack(
-      alignment: Alignment.bottomCenter,
-      children: [
-        GrafikGaris(nilai: [terakhir]),
-        Padding(
-          padding: const EdgeInsets.only(bottom: 18),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-            decoration: BoxDecoration(color: const Color(0xB3FFFFFF), borderRadius: BorderRadius.circular(14)),
-            child: Text(keterangan, textAlign: TextAlign.center, style: AppText.sedang13Samar),
-          ),
-        ),
-      ],
-    );
-  }
-}

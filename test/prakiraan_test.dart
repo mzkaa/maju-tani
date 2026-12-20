@@ -3,7 +3,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:maju_tani/data/app_store.dart';
 import 'package:maju_tani/data/prakiraan.dart';
 import 'package:maju_tani/data/riwayat_prakiraan.dart';
+import 'package:maju_tani/models/harga_bulanan.dart';
 import 'package:maju_tani/models/transaksi.dart';
+import 'package:maju_tani/widgets/grafik_garis.dart';
+import 'package:maju_tani/widgets/kartu_harga.dart';
 import 'package:maju_tani/router.dart';
 
 import 'figma_helper.dart';
@@ -98,18 +101,50 @@ void main() {
     });
   });
 
+  group('Kartu harga dengan data bulanan sedikit', () {
+    final satuBulan = [HargaBulanan(bulan: DateTime(2026, 12), hargaPerKg: 17500)];
+    Future<void> tampil(WidgetTester tester, List<({DateTime tanggal, int hargaPerKg})> titik) async {
+      await siapkanLayarFigma(tester);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: KartuHarga(riwayat: satuBulan, titik: titik, sementara: true),
+          ),
+        ),
+      );
+    }
+
+    testWidgets('dua pengambilan atau lebih: garis digambar dengan label tanggal', (tester) async {
+      await tampil(tester, [
+        (tanggal: DateTime(2026, 12, 5), hargaPerKg: 17000),
+        (tanggal: DateTime(2026, 12, 12), hargaPerKg: 17500),
+      ]);
+      expect(find.byType(GrafikGaris), findsOneWidget);
+      expect(find.text('5 Des'), findsOneWidget);
+      expect(find.text('12 Des'), findsOneWidget);
+    });
+
+    testWidgets('satu pengambilan: kartu ringkas tanpa garis', (tester) async {
+      await tampil(tester, [(tanggal: DateTime(2026, 12, 5), hargaPerKg: 17500)]);
+      expect(find.byType(GrafikGaris), findsNothing);
+      expect(find.text('1/2 bulan'), findsOneWidget);
+    });
+  });
+
   group('Kualitas data dan pemilihan metode', () {
     final hariIni = DateTime(2026, 12, 18);
 
     Transaksi transaksi(List<Pengambilan> pengambilan) => Transaksi(
-      id: 't1', nomor: 'PJ-01', komoditas: 'Selada',
-      tanggalPanen: DateTime(2026, 10, 1), beratPanenKg: 1000,
+      id: 't1',
+      nomor: 'PJ-01',
+      komoditas: 'Selada',
+      tanggalPanen: DateTime(2026, 10, 1),
+      beratPanenKg: 1000,
       pengambilan: pengambilan,
     );
 
-    Pengambilan ambil(String id, DateTime tanggal, int berat, int harga) => Pengambilan(
-      id: id, tanggal: tanggal, beratKg: berat, hargaPerKg: harga,
-    );
+    Pengambilan ambil(String id, DateTime tanggal, int berat, int harga) =>
+        Pengambilan(id: id, tanggal: tanggal, beratKg: berat, hargaPerKg: harga);
 
     test('pengambilan lintas bulan dialokasikan masing-masing dan harga dibobot kg', () {
       final data = RiwayatPrakiraan.harga([
@@ -130,12 +165,29 @@ void main() {
       expect(Prakiraan.hitung(model.map((h) => h.hargaPerKg).toList()), isNull);
     });
 
+    test('harga per pengambilan: hanya yang valid, urut tanggal, maksimal enam terakhir', () {
+      final titik = RiwayatPrakiraan.hargaPerPengambilan([
+        transaksi([
+          ambil('c', DateTime(2026, 12, 12), 10, 17500),
+          ambil('a', DateTime(2026, 12, 5), 10, 17000),
+          ambil('x', DateTime(2026, 12, 6), 0, 99999), // berat nol: dilewati
+          ambil('y', DateTime(2026, 12, 19), 10, 99999), // besok: dilewati
+        ]),
+      ], hariIni);
+      expect(titik.map((t) => t.hargaPerKg), [17000, 17500]);
+      expect(titik.map((t) => t.tanggal), [DateTime(2026, 12, 5), DateTime(2026, 12, 12)]);
+
+      final banyak = RiwayatPrakiraan.hargaPerPengambilan([
+        transaksi([for (var i = 1; i <= 8; i++) ambil('p$i', DateTime(2026, 11, i), 10, 1000 + i)]),
+      ], hariIni);
+      expect(banyak.length, 6);
+      expect(banyak.first.hargaPerKg, 1003);
+      expect(banyak.last.hargaPerKg, 1008);
+    });
+
     test('bulan kosong dipisahkan, tidak diisi nol atau dipadatkan', () {
       final data = RiwayatPrakiraan.harga([
-        transaksi([
-          ambil('a', DateTime(2026, 10, 5), 10, 10000),
-          ambil('b', DateTime(2026, 12, 2), 10, 12000),
-        ]),
+        transaksi([ambil('a', DateTime(2026, 10, 5), 10, 10000), ambil('b', DateTime(2026, 12, 2), 10, 12000)]),
       ], hariIni);
       expect(RiwayatPrakiraan.berurutan(data, (h) => h.bulan, DateTime(2026, 12)), isEmpty);
     });

@@ -199,7 +199,7 @@ tombol + membuka Catat Panen dengan lingkaran menyebar.
 - **Prakiraan Harga (M31, 3 Des 2026):** dibuka dengan mengetuk kartu prakiraan hijau di Beranda (langsung ke tab sayur di kartu).
   Chip **Semua** + satu chip per komoditas aktif (kini semua tampil, juga yang datanya belum cukup). Tab Semua: satu baris per sayur
   (bulan yang diramal, harga/kg, Naik/Turun n% dari bulan terakhir); sayur yang belum siap menampilkan "Prakiraan belum tersedia" + alasannya.
-  Tab sayur: kartu **Kesiapan data** (berapa bulan lengkap tersedia, jumlah penjualan yang dilewati karena tidak valid), lalu kartu hijau
+  Tab sayur: kartu **Kesiapan data** (indikator `ProgresBulan`: lingkaran per bulan yang dibutuhkan + "n/2 bulan", satu keterangan pendek, dan jumlah catatan yang dilewati karena tidak valid), lalu kartu hijau
   "Perkiraan harga [sayur] untuk bulan [bulan]", grafik dengan titik prakiraan, dan rincian (perkiraan panen, **potensi penjualan bruto**,
   metode, perbandingan MAE/MAPE tiap metode).
 - **Riwayat Harga (M19):** pilih sayur, grafik harga per kg maksimal 6 bulan, catatan harga per bulan, grafik diberi titik prakiraan putus-putus (label bulan bertanda `*`),
@@ -297,7 +297,7 @@ Diganti dengan versi teman pemilik pada 19 Des 2026 (patch `maju-tani-forecastin
   **MAE terkecil**, seri → Naive. MAPE dilaporkan (aktual 0 masuk MAE, tidak masuk MAPE). Tidak ada lagi label keandalan Tinggi/Cukup/Rendah;
   kartu menampilkan jumlah bulan uji dan MAE/MAPE tiap metode.
 - **Aturan data (bulan lengkap berurutan):** 0–1 → belum siap (status dijelaskan, riwayat tetap tampil); 2–3 → estimasi rata-rata tanpa
-  metrik; 4–6 → metode MAE terkecil + metrik. `AppStore.statusPrakiraanHarga` menyusun teks status.
+  metrik; 4–6 → metode MAE terkecil + metrik. `AppStore.jumlahBulanPrakiraan` memberi jumlah bulan lengkap untuk indikator kesiapan.
 - **Potensi penjualan bruto** = prakiraan harga × prakiraan panen, dengan asumsi semua panen terjual (bukan laba atau kas pasti); dihitung di
   kartu, tidak disimpan. Muncul bila kedua prakiraan tersedia.
 - **Contoh di simulator (data contoh 5 Nov 2026):** Sawi Mei–Okt, prakiraan Nov **Rp 5.000/kg (Naive)**, MAE Rp 225, MAPE ±4,83% dari 4 periode uji.
@@ -373,7 +373,7 @@ Saat `flutter run` berjalan: `r` hot reload, `R` hot restart, `q` berhenti.
 
 - **18 Des 2026 (setelah model stok):** `flutter analyze` bersih; `flutter test` lulus semua (112 test).
 - **19 Des 2026 (setelah patch prakiraan):** `flutter analyze` bersih; `flutter test` lulus semua (116 test).
-- **20 Des 2026 (setelah kartu prakiraan belum siap):** `flutter analyze` bersih; `flutter test` lulus semua (117 test).
+- **20 Des 2026 (setelah grafik per pengambilan):** `flutter analyze` bersih; `flutter test` lulus semua (120 test).
 - **18 Des 2026 (setelah ringan di HP):** `flutter analyze` → *No issues found*; `flutter test` → **102 test lulus** semua.
 - 18 Des 2026 (setelah Piutang Pengepul): 98 test lulus.
 - 3 Des 2026 (setelah prakiraan panen/pendapatan): 82 test lulus.
@@ -449,14 +449,22 @@ Saat `flutter run` berjalan: `r` hot reload, `R` hot restart, `q` berhenti.
 
 Catatan terbaru di atas.
 
-- **20 Des 2026**: Kartu grafik harga (`KartuHarga`) kini punya tampilan **grafik belum lengkap** untuk data baru satu bulan atau bulan yang
-  berlubang: satu titik harga terakhir, garis putus-putus pudar ke kanan, dan keterangan singkat ("Garis harga muncul setelah ada harga 2 bulan" /
-  "Ada bulan tanpa catatan") menggantikan teks abu-abu polos; hanya bulan terakhir yang diberi label. `GrafikGaris` menggambar satu titik bila
-  `nilai` berisi satu angka (`_titikTunggal`). Grafik penuh (≥ 2 bulan berurutan) tidak berubah.
+- **20 Des 2026**: Teks panjang soal kesiapan data prakiraan diganti **indikator visual** `ProgresBulan` (dua lingkaran terisi centang sesuai jumlah
+  bulan lengkap + "0/2 bulan") di kartu Beranda, kartu per sayur di tab Semua M31, dan kartu Kesiapan data. `statusPrakiraanHarga` dihapus,
+  diganti `jumlahBulanPrakiraan`. Teks pengantar M31 menjadi satu baris. Test `database_test.dart` disesuaikan (117 test).
+
+- **20 Des 2026**: **Grafik garis per pengambilan** untuk data bulanan yang belum cukup: `RiwayatPrakiraan.hargaPerPengambilan` (pengambilan valid, urut
+  tanggal, maksimal 6 terakhir) dan `AppStore.hargaPerPengambilan(sayur)` diteruskan ke `KartuHarga(titik: …)` di Beranda, M19 dan M31. Bila ada ≥ 2
+  pengambilan dan grafik bulanan belum bisa digambar, garis memakai harga tiap pengambilan dengan label tanggal ("5 Des"); data ini tidak masuk model
+  prakiraan. Dengan 1 pengambilan tetap kartu ringkas di bawah. 3 test baru di `prakiraan_test.dart` (120 test). Tanpa perubahan skema.
+- **20 Des 2026**: Kartu harga (`KartuHarga`) yang belum punya 2 bulan berurutan **tidak lagi menggambar grafik kosong**: hanya harga, `ProgresBulan`
+  ("1/2 bulan") dan label bulan, jadi kartunya pendek dan tanpa kalimat. Grafik penuh (≥ 2 bulan berurutan) tidak berubah, kalimat
+  "Harga bulan berjalan (sementara)" dihapus (label bulan tetap bertanda `~`; catatan lengkap ada di Riwayat Harga M19). Jarak bawah isi Beranda
+  dilebarkan dari 94 ke 160 px supaya kartu terakhir tidak masuk ke area pudar di belakang nav bawah.
 
 - **20 Des 2026**: Beranda mendapat kartu **"Prakiraan harga [sayur]: Belum tersedia"** (`KartuPrakiraanBelumSiap` di `kartu_prakiraan.dart`) yang tampil
-  menggantikan kartu hijau bila prakiraan belum bisa dihitung (mis. belum ada pengambilan berharga). Isinya alasan dari
-  `AppStore.statusPrakiraanHarga`; diketuk membuka layar Prakiraan Harga (M31, tab Semua). Sebelumnya, akun dengan data sedikit tidak punya
+  menggantikan kartu hijau bila prakiraan belum bisa dihitung (mis. belum ada pengambilan berharga). Isinya judul dan indikator bulan (`ProgresBulan`, "0/2 bulan", tanpa kalimat panjang; jumlahnya dari
+  `AppStore.jumlahBulanPrakiraan`); diketuk membuka layar Prakiraan Harga (M31, tab Semua). Sebelumnya, akun dengan data sedikit tidak punya
   pintu masuk ke M31. Hanya tampil bila ada komoditas aktif. Test baru di `database_test.dart` (117 test lulus).
 
 - **20 Des 2026**: Deploy otomatis Vercel dari GitHub terbukti jalan (build Flutter di server Vercel lewat `vercel.json` berhasil untuk push

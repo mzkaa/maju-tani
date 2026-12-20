@@ -197,11 +197,11 @@ void main() {
     await tester.pump();
 
     expect(find.text('Prakiraan harga Sawi'), findsOneWidget);
-    expect(find.text('Belum tersedia'), findsOneWidget);
+    expect(find.text('0/2 bulan'), findsOneWidget);
     await tester.tap(find.text('Prakiraan harga Sawi'));
     await tester.pumpAndSettle();
     expect(find.text('Prakiraan Harga'), findsOneWidget);
-    expect(find.text('Prakiraan belum tersedia'), findsWidgets);
+    expect(find.text('0/2 bulan'), findsWidgets); // satu indikator per sayur
     expect(tester.takeException(), isNull);
   });
 

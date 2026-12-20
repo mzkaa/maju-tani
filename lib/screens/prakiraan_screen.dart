@@ -75,10 +75,7 @@ class _PrakiraanScreenState extends State<PrakiraanScreen> {
 
   /// Satu kartu ringkas per sayur; diketuk membuka tab sayur itu.
   List<Widget> _semua(AppStore store, List<String> sayur) => [
-    Text(
-      'Prakiraan memakai 2–6 bulan lengkap berurutan sebelum bulan ini. Ketuk sayur untuk melihat kesiapan data.',
-      style: AppText.sedang13Samar,
-    ),
+    Text('Prakiraan muncul setelah ada harga 2 bulan berurutan.', style: AppText.sedang13Samar),
     for (final s in sayur)
       if (store.prakiraanHarga(s) case final hasil?)
         _BarisSayur(
@@ -94,13 +91,10 @@ class _PrakiraanScreenState extends State<PrakiraanScreen> {
           radius: 19,
           padding: const EdgeInsets.all(14),
           onTap: () => setState(() => _dipilih = s),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          child: Row(
             children: [
-              Text(s, style: AppText.gaya(20, FontWeight.w800, AppColors.teksUtama)),
-              const SizedBox(height: 4),
-              Text('Prakiraan belum tersedia', style: AppText.barisKeterangan),
-              Text(store.statusPrakiraanHarga(s), style: AppText.sedang13Samar),
+              Expanded(child: Text(s, style: AppText.gaya(20, FontWeight.w800, AppColors.teksUtama))),
+              ProgresBulan(jumlah: store.jumlahBulanPrakiraan(s)),
             ],
           ),
         ),
@@ -114,11 +108,15 @@ class _PrakiraanScreenState extends State<PrakiraanScreen> {
     final bulan = store.bulanPrakiraan(sayur);
     final panen = store.prakiraanPanen(sayur);
     return [
-      KartuKelayakanPrakiraan(status: store.statusPrakiraanHarga(sayur),
-        tidakValid: store.jumlahPenjualanTidakValid(sayur)),
+      KartuKelayakanPrakiraan(
+        jumlah: store.jumlahBulanPrakiraan(sayur),
+        tidakValid: store.jumlahPenjualanTidakValid(sayur),
+      ),
       if (riwayat.isNotEmpty && riwayat.last.bulan == store.targetPrakiraan)
-        Text('Harga sementara bulan ini: ${Format.rupiah(riwayat.last.hargaPerKg)}/kg. Tidak masuk data model.',
-          style: AppText.sedang13Samar),
+        Text(
+          'Harga sementara bulan ini: ${Format.rupiah(riwayat.last.hargaPerKg)}/kg. Tidak masuk data model.',
+          style: AppText.sedang13Samar,
+        ),
       if (hasil != null && bulan != null) ...[
         KartuPrakiraanUtama(
           sayur: sayur,
@@ -135,7 +133,11 @@ class _PrakiraanScreenState extends State<PrakiraanScreen> {
         KartuPrakiraan(hasil: hasil, hargaTerakhir: dataModel.last.hargaPerKg, panen: panen),
       ] else if (riwayat.isNotEmpty) ...[
         JudulKecil(label: 'RIWAYAT', judul: '$sayur per kg'),
-        KartuHarga(riwayat: riwayat, sementara: riwayat.last.bulan == store.targetPrakiraan),
+        KartuHarga(
+          riwayat: riwayat,
+          titik: store.hargaPerPengambilan(sayur),
+          sementara: riwayat.last.bulan == store.targetPrakiraan,
+        ),
       ],
     ];
   }
