@@ -4,7 +4,7 @@
 > isi aplikasi, cara kerjanya, lingkungan kerja, masalah yang pernah muncul, dan status terakhir.
 > Panduan pemasangan untuk manusia ada di `README.md`.
 >
-> **Terakhir diperbarui:** 19 Desember 2026
+> **Terakhir diperbarui:** 20 Desember 2026
 >
 > Untuk AI yang membaca: semua isi di sini sudah dicek dengan kode. Yang belum ada di kode ditulis di
 > bagian "Belum tersedia" atau "Keterbatasan", jangan dianggap sebagai fitur.
@@ -448,6 +448,9 @@ Saat `flutter run` berjalan: `r` hot reload, `R` hot restart, `q` berhenti.
 
 Catatan terbaru di atas.
 
+- **20 Des 2026**: Deploy otomatis Vercel dari GitHub terbukti jalan (build Flutter di server Vercel lewat `vercel.json` berhasil untuk push
+  `3596451`); catatan "belum diuji" diperbarui. Tanpa perubahan kode.
+
 - **19 Des 2026**: Fitur **prakiraan diganti dengan patch dari teman pemilik** (`maju-tani-forecasting.patch`, diterapkan bersih dengan `git apply`
   karena dasarnya sama dengan HEAD): `lib/data/riwayat_prakiraan.dart` baru (validasi + harga per tanggal pengambilan + rangkaian bulan
   lengkap), `prakiraan.dart` kini 4 metode dengan uji mundur expanding-window dan pemilihan **MAE** (Naive sebagai pembanding), target prakiraan
@@ -460,8 +463,8 @@ Catatan terbaru di atas.
   kini menjaga "tanpa blur latar". Build web WebAssembly (`flutter build web --release --wasm`) dicoba di lokal dan termuat normal, belum diukur di HP
   dan di-deploy ke Vercel pada hari yang sama (situs memuat `main.dart.wasm` + `skwasm.wasm`; browser tanpa WasmGC memakai cadangan `main.dart.js`).
   `vercel.json` di akar repo memasang Flutter 3.47.5, menjalankan `flutter build web --release --wasm` dengan `--dart-define` dari env Vercel, dan
-  mengambil `build/web` sebagai keluaran. Push ke `main` seharusnya membangun dan men-deploy ulang otomatis (diimpor dari GitHub; push berikutnya
-  belum diuji).
+  mengambil `build/web` sebagai keluaran. Push ke `main` membangun dan men-deploy ulang otomatis (diimpor dari GitHub). Terbukti 20 Des 2026: push
+  commit `3596451` (patch prakiraan) menghasilkan status Vercel "success" dan situs live memuat teks baru ("Kesiapan data").
 
 - **18 Des 2026**: **PWA tayang di Vercel milik pemilik** (tim `hei`, proyek `maju-tani`): https://maju-tani.vercel.app. Proyek ini diimpor langsung
   dari repo GitHub `mzkaa/maju-tani` (cabang `main`) dan dibangun di server Vercel memakai `vercel.json`; env `SUPABASE_URL` dan `SUPABASE_ANON_KEY`
