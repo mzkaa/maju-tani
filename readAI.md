@@ -467,7 +467,7 @@ Saat `flutter run` berjalan: `r` hot reload, `R` hot restart, `q` berhenti.
 - Mengembalikan (restore) data dari file cadangan.
 - Pengingat harian "lengkapi harga".
 - Nomor WhatsApp tim pengembang di menu Akun.
-- APK belum pernah dicoba di HP Android asli/emulator (build terakhir 20 Des 2026, memuat semua perubahan sampai commit `dc1e54e`). Distribusi direncanakan lewat GitHub Releases/Google Drive.
+- APK belum pernah dicoba di HP Android asli/emulator (build terakhir 20 Des 2026 sore, memuat penggabungan data dua HP / SQLite versi 5; belum di-commit saat dibangun). Distribusi direncanakan lewat GitHub Releases/Google Drive.
 - Ikon iOS (`ios/Runner/Assets.xcassets/AppIcon.appiconset`) masih logo Flutter bawaan.
 - Keystore rilis sendiri (APK masih ditandatangani kunci debug laptop ini).
 
@@ -486,6 +486,8 @@ Saat `flutter run` berjalan: `r` hot reload, `R` hot restart, `q` berhenti.
 ## 16. Riwayat perubahan
 
 Catatan terbaru di atas.
+
+- **20 Des 2026**: APK dibangun ulang (`--split-per-abi`, `.env`) dari kode dengan penggabungan data dua HP; salinan arm64 di `apk/maju-tani-20-des-2026-arm64.apk` diganti. Tanpa perubahan kode.
 
 - **20 Des 2026**: **Opsi A data bersama dikerjakan (disetujui pemilik): satu akun di dua HP, catatan digabung saat sinkronisasi.** `Pembayaran` punya `id` (pembayaran lama diberi id tetap dari isinya), SQLite versi 5
   (`pembayaran.kode`, tabel `sinkron_dasar`), `lib/data/gabung.dart` (`gabungkanTransaksi`, gabung tiga arah dengan salinan terakhir yang tersinkron), `AppStore._sinkronSekali` memakainya;
