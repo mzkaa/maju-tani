@@ -59,7 +59,7 @@ void main() {
           beratTerjualKg: kg,
           hargaPerKg: harga,
           pembeli: pengepul,
-          pembayaran: [if (bayar > 0) Pembayaran(tanggal: DateTime(2026, 10, 12), jumlah: bayar)],
+          pembayaran: [if (bayar > 0) Pembayaran.baru(tanggal: DateTime(2026, 10, 12), jumlah: bayar)],
         );
 
     TabelDokumen tabel(List<Transaksi> semua) => TabelDokumen.piutang(Piutang.hitung(semua), hariIni);

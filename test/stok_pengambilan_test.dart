@@ -22,7 +22,7 @@ Transaksi _panenDiambilDua() => Transaksi(
       tanggal: DateTime(2026, 11, 2, 9, 0),
       beratKg: 100,
       hargaPerKg: 4500,
-      pembayaran: [Pembayaran(tanggal: DateTime(2026, 11, 3, 9, 0), jumlah: 450000)],
+      pembayaran: [Pembayaran.baru(tanggal: DateTime(2026, 11, 3, 9, 0), jumlah: 450000)],
     ),
     Pengambilan(id: 'a2', pengepul: 'Bu B', tanggal: DateTime(2026, 11, 4, 9, 0), beratKg: 150, hargaPerKg: 5000),
   ],

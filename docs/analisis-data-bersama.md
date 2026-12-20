@@ -48,3 +48,23 @@ Dibuat 20 Des 2026. Hanya analisis dari membaca kode; tidak ada kode, SQL, atau 
 Kerjakan **opsi A dengan penggabungan baris saat sinkronisasi**, karena itu menutup risiko terbesar (kehilangan catatan) tanpa menyentuh server. Sebagai cara pakai: bapak dan anak memakai **satu akun yang sama**, anak tidak memakai akun itu untuk penjualan pribadinya.
 
 Bila waktu tidak cukup, tulis di laporan sebagai **keterbatasan**: "dua HP pada satu akun aman bila tidak mengubah panen yang sama pada waktu bersamaan; belum ada peran pemilik/anggota". Itu jujur dan sesuai kondisi aplikasi (sudah tertulis di `readAI.md` bagian 13).
+
+## Status (20 Des 2026): Opsi A sudah dikerjakan
+
+Dikerjakan atas persetujuan pemilik, **tanpa menyentuh server atau skema Supabase**:
+
+- Pembayaran kini punya `id`; data lama tanpa id diberi id tetap dari isinya (data lama tetap terbaca, tidak berganda).
+- Sinkronisasi menggabung catatan panen: pengambilan dan pembayaran digabung menurut id; field lain memakai perubahan dari sisi yang mengubahnya (dibandingkan dengan salinan terakhir yang tersinkron), dan baris yang lebih baru hanya menentukan bila kedua HP mengubah field yang sama.
+- Pembayaran atau pengambilan yang melebihi wajar (misalnya tercatat dua kali) tidak dibuang; sisa dan stok tidak negatif dan Detail Transaksi menandainya.
+- Diuji dengan dua `AppStore` pada satu server palsu: pengambilan + pembayaran bersamaan, dua pengambilan berbeda, pembayaran kembar, edit berat + pembayaran, data lama tanpa id (idempoten), dan perubahan offline lama.
+
+**Masih tersisa (jadi keterbatasan untuk laporan):**
+1. Dua HP mengubah **field yang sama** (misalnya berat panen yang sama) menjadi isi berbeda: yang barisnya lebih baru menang, yang lain hilang. Jam HP yang berbeda jauh bisa memilih yang salah.
+2. Dua orang yang mencatat kejadian fisik yang sama dua kali menghasilkan dua catatan; hanya ditandai, tidak digabung otomatis.
+3. Penghapusan tidak disinkronkan (aplikasi tidak punya hapus).
+4. Sinkronisasi tidak real-time.
+5. Berganti akun di HP mengosongkan data lokal (data akun sebelumnya dikirim dulu ke server).
+6. Semua HP harus memakai versi baru; versi lama menulis pembayaran tanpa id.
+7. Belum ada peran pemilik/anggota (Opsi B tidak dikerjakan).
+
+**Cara pakai aman untuk pemilik dan anak:** satu akun untuk berdua; jangan mengedit panen yang sama pada waktu bersamaan; sinkron dulu (buka aplikasi dengan internet) sebelum mulai mencatat; periksa tanda "mohon periksa" di Detail Transaksi.

@@ -10,6 +10,7 @@ import 'database.dart';
 import 'dokumen.dart';
 import 'format.dart';
 import 'kata_sandi.dart';
+import 'gabung.dart';
 import 'piutang.dart';
 import 'prakiraan.dart';
 import 'riwayat_prakiraan.dart';
@@ -503,7 +504,7 @@ class AppStore extends ChangeNotifier {
                 ? a.copyWith(
                     pembayaran: [
                       ...a.pembayaran,
-                      Pembayaran(tanggal: _waktu(tanggal), jumlah: jumlah),
+                      Pembayaran.baru(tanggal: _waktu(tanggal), jumlah: jumlah),
                     ],
                   )
                 : a,
@@ -651,6 +652,19 @@ class AppStore extends ChangeNotifier {
     }().whenComplete(() => _sinkronBerjalan = null);
   }
 
+  /// Salinan terakhir yang tersinkron, dibaca dari database HP; yang rusak dilewati (dianggap belum ada).
+  static Map<String, Transaksi> _bacaDasar(Map<String, String> json) {
+    final hasil = <String, Transaksi>{};
+    json.forEach((id, isi) {
+      try {
+        hasil[id] = Server.keTransaksi(jsonDecode(isi) as Map<String, dynamic>);
+      } catch (_) {}
+    });
+    return hasil;
+  }
+
+  static String _jsonDasar(Transaksi t) => jsonEncode(Server.dariTransaksi((data: t, diubah: DateTime.now())));
+
   /// [walauKeluar]: sinkronisasi terakhir saat [keluar], sesudah sesi di HP ditutup.
   Future<void> _sinkronSekali({bool walauKeluar = false}) async {
     final server = _server;
@@ -667,6 +681,7 @@ class AppStore extends ChangeNotifier {
       await selesaiMenyimpan;
       final versi = _versiLokal;
       final lokal = await db.waktuDiubah();
+      final dasar = _bacaDasar(await db.muatDasar());
       final dariServer = await server.unduh();
       // Ada perubahan di HP selama mengunduh: ulangi supaya perubahan itu tidak tertimpa.
       if (versi != _versiLokal) {
@@ -674,18 +689,56 @@ class AppStore extends ChangeNotifier {
         return;
       }
 
-      // Server -> HP
+      // Catatan panen: digabung, bukan ditimpa (lihat gabungkanTransaksi). Yang isinya sudah sama dilewati,
+      // jadi menyinkron berulang tidak mengubah apa pun.
       var adaBaru = false;
-      final waktuServerT = <String, DateTime>{};
+      final unggah = <Berwaktu<Transaksi>>[];
+      final dasarBaru = <String, Transaksi>{}; // salinan yang kini sama dengan server
+      final idDiServer = <String>{};
       for (final b in dariServer.transaksi) {
-        waktuServerT[b.data.id] = b.diubah;
-        final w = lokal.transaksi[b.data.id];
-        if (w != null && !b.diubah.isAfter(w)) continue;
-        final i = _transaksi.indexWhere((t) => t.id == b.data.id);
-        i < 0 ? _transaksi.add(b.data) : _transaksi[i] = b.data;
-        _tulis((db) => db.simpanTransaksi(b.data, diubah: b.diubah));
+        final id = b.data.id;
+        idDiServer.add(id);
+        final i = _transaksi.indexWhere((t) => t.id == id);
+        if (i < 0) {
+          _transaksi.add(b.data);
+          _tulis((db) => db.simpanTransaksi(b.data, diubah: b.diubah));
+          dasarBaru[id] = b.data;
+          adaBaru = true;
+          continue;
+        }
+        final diHp = _transaksi[i];
+        if (samaIsi(diHp, b.data)) {
+          dasarBaru[id] = b.data;
+          continue;
+        }
+        final waktuHp = lokal.transaksi[id] ?? DateTime.fromMillisecondsSinceEpoch(0);
+        final gabungan = gabungkanTransaksi(
+          lokal: diHp,
+          server: b.data,
+          dasar: dasar[id],
+          lokalDiubah: waktuHp,
+          serverDiubah: b.diubah,
+        );
+        _transaksi[i] = gabungan;
+        if (samaIsi(gabungan, b.data)) {
+          // Server sudah memuat semuanya: HP ikut server.
+          _tulis((db) => db.simpanTransaksi(gabungan, diubah: b.diubah));
+          dasarBaru[id] = b.data;
+        } else {
+          // Ada yang belum ada di server (dari HP ini): simpan gabungannya di HP dan kirim. Waktunya perubahan
+          // terbaru yang ada di dalamnya, bukan jam sinkron, supaya sinkron tidak mengalahkan edit yang lebih baru
+          // di HP lain.
+          final waktu = waktuHp.isAfter(b.diubah) ? waktuHp : b.diubah;
+          _tulis((db) => db.simpanTransaksi(gabungan, diubah: waktu));
+          unggah.add((data: gabungan, diubah: waktu));
+        }
         adaBaru = true;
       }
+      for (final t in _transaksi) {
+        final w = lokal.transaksi[t.id];
+        if (!idDiServer.contains(t.id) && w != null) unggah.add((data: t, diubah: w));
+      }
+
       final waktuServerK = <String, DateTime>{};
       for (final b in dariServer.komoditas) {
         waktuServerK[b.data.nama] = b.diubah;
@@ -701,10 +754,16 @@ class AppStore extends ChangeNotifier {
       // HP -> server
       bool lebihBaru(DateTime? diHp, DateTime? diServer) =>
           diHp != null && (diServer == null || diHp.isAfter(diServer));
-      await server.unggahTransaksi([
-        for (final t in _transaksi)
-          if (lebihBaru(lokal.transaksi[t.id], waktuServerT[t.id])) (data: t, diubah: lokal.transaksi[t.id]!),
-      ]);
+      await server.unggahTransaksi(unggah);
+      for (final b in unggah) {
+        dasarBaru[b.data.id] = b.data;
+      }
+      _tulis(
+        (db) => db.simpanDasar({
+          for (final e in dasarBaru.entries)
+            if (dasar[e.key] == null || !samaIsi(dasar[e.key]!, e.value)) e.key: _jsonDasar(e.value),
+        }),
+      );
       await server.unggahKomoditas([
         for (final (i, k) in _komoditas.indexed)
           if (lebihBaru(lokal.komoditas[k.nama], waktuServerK[k.nama]))

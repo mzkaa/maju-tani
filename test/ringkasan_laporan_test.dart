@@ -33,7 +33,7 @@ Transaksi catatan(
         tanggal: ambil ?? DateTime(2026, 10, 5),
         beratKg: ambilKg,
         hargaPerKg: harga,
-        pembayaran: [for (final (t, j) in bayar) Pembayaran(tanggal: t, jumlah: j)],
+        pembayaran: [for (final (t, j) in bayar) Pembayaran.baru(tanggal: t, jumlah: j)],
       ),
   ],
 );

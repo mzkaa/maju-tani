@@ -24,7 +24,7 @@ Transaksi jual(
   beratTerjualKg: kg,
   hargaPerKg: harga,
   pembeli: pembeli,
-  pembayaran: [for (final b in bayar) Pembayaran(tanggal: DateTime(2026, 10, 3), jumlah: b)],
+  pembayaran: [for (final b in bayar) Pembayaran.baru(tanggal: DateTime(2026, 10, 3), jumlah: b)],
 );
 
 void main() {

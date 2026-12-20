@@ -93,7 +93,8 @@ menjadi **prakiraan harga bulan berjalan** (bulan kalender sesudah bulan lengkap
 | `lib/main.dart` | Buka database, jalankan aplikasi, terapkan ukuran huruf/tampilan dari Pengaturan |
 | `lib/router.dart` | Semua rute (kode M00–M33; M00–M31 = nama frame Figma, M32 dan M33 belum ada di Figma), transisi, penjaga login |
 | `lib/data/app_store.dart` | Sumber data: akun, ringkasan Beranda/Laporan, penjualan/pembayaran, notifikasi, pengaturan, komoditas, draft panen |
-| `lib/data/database.dart` | Skema SQLite (versi 4) dan baca/tulis |
+| `lib/data/database.dart` | Skema SQLite (versi 5) dan baca/tulis |
+| `lib/data/gabung.dart` | Penggabungan satu catatan panen dari dua HP saat sinkronisasi (`gabungkanTransaksi`, `samaIsi`), fungsi murni |
 | `lib/data/server.dart` | Server Supabase: masuk/daftar/ubah sandi/keluar, unduh & unggah data, ganti nama komoditas |
 | `supabase/schema.sql` | SQL tabel `komoditas` & `transaksi` + RLS + grant di Supabase (sudah dijalankan 30 Nov 2026) |
 | `supabase/banyak_akun.sql` | SQL yang membuka batas satu akun di `owner_profiles` (sudah dijalankan 9 Des 2026) |
@@ -111,7 +112,7 @@ menjadi **prakiraan harga bulan berjalan** (bulan kalender sesudah bulan lengkap
 | `lib/widgets/` | Komponen: kotak/isian kaca, header, nav bawah, grafik garis, cincin persen, kartu harga/transaksi, badge status, dll. Blur latar (`BackdropFilter`) hanya bila `KotakKaca.kaburKaca` diisi: kini tidak dipakai di layar mana pun (nav bawah dan bilah tombol memakai putih 90–92% tanpa blur). Layar dengan daftar panjang memakai `KerangkaHalaman.daftar`. |
 | `lib/theme/` | Warna, gradasi, bayangan, tipografi, ukuran tata letak |
 | `test/` | 20 file test unit & widget (layout dibandingkan dengan posisi di Figma; `sinkron_test.dart` memakai server tiruan) |
-| `docs/analisis-data-bersama.md` | Analisis (bukan kode) data bersama pemilik dan anak: opsi satu akun dua HP vs akun terpisah dalam satu usaha, risiko, dan rekomendasi untuk capstone; menunggu keputusan pemilik |
+| `docs/analisis-data-bersama.md` | Analisis (bukan kode) data bersama pemilik dan anak: opsi satu akun dua HP vs akun terpisah dalam satu usaha, risiko, dan rekomendasi untuk capstone; Opsi A (satu akun dua HP dengan penggabungan) sudah dikerjakan 20 Des 2026, Opsi B tidak |
 | `test_pratinjau/` | Render satu layar ke PNG untuk dibandingkan dengan Figma |
 | `screenshots/` | 16 screenshot iOS Simulator untuk dokumen capstone |
 | `CLAUDE.md` | Aturan untuk Claude Code: selalu perbarui `readAI.md` saat proyek berubah |
@@ -220,16 +221,18 @@ tombol + membuka Catat Panen dengan lingkaran menyebar.
 
 ## 7. Data dan aturan bisnis
 
-**Tabel SQLite (versi 4):**
+**Tabel SQLite (versi 5):**
 `komoditas(nama PK, aktif, satuan, harga_acuan, diubah)`,
 `transaksi(id PK, nomor, komoditas, tanggal_panen, berat_panen_kg, diubah)` (kolom lama `tanggal_jual`, `berat_terjual_kg`, `harga_per_kg`, `pembeli`
 masih ada di database yang diupgrade tetapi tidak dipakai lagi),
 `pengambilan(id PK, transaksi_id FK cascade, pengepul, tanggal, berat_kg, harga_per_kg)`,
-`pembayaran(id, transaksi_id FK cascade, pengambilan_id, tanggal, jumlah)`,
+`pembayaran(id, transaksi_id FK cascade, pengambilan_id, tanggal, jumlah, kode)`, `sinkron_dasar(transaksi_id PK, json)`,
 `pengaturan(kunci PK, nilai)`, `notif_dibaca(id PK)`, `akun(id = 1, nama_pengguna, garam, hash_sandi)`.
 Tanggal disimpan dalam milidetik. File database: `maju_tani.db`. Versi 3 menambah kolom `diubah` (waktu terakhir diubah,
 0 = belum pernah diubah di HP itu) untuk sinkronisasi. Versi 4 menambah tabel `pengambilan` dan kolom `pembayaran.pengambilan_id`;
 migrasi otomatis: catatan yang sudah dijual menjadi satu pengambilan berid `p<id catatan>` dan pembayarannya menempel ke situ.
+Versi 5 (20 Des 2026) menambah kolom `pembayaran.kode` (id tetap tiap pembayaran, teks) dan tabel `sinkron_dasar` (salinan JSON terakhir yang tersinkron per catatan panen,
+pembanding saat menggabung). Upgrade hanya menambah; `kode` pembayaran lama diisi dengan id tetap `lama:<id pengambilan>:<tanggal ms>:<jumlah>:<nomor kembar>`.
 
 - Satu catatan = satu kali panen (masuk stok). Pengepul, harga, dan tagihan baru ada saat ada **pengambilan** (`Pengambilan`: id, pengepul, tanggal, berat, harga, daftar pembayaran). Nomor otomatis `PJ-001`, `PJ-002`, … (angka terbesar + 1).
   Id catatan baru `t<mikrodetik>` supaya unik antar-HP (catatan lama tetap `t1`, `t2`, …).
@@ -241,6 +244,10 @@ migrasi otomatis: catatan yang sudah dijual menjadi satu pengambilan berid `p<id
 - Urutan tampil: belum dijual, belum dibayar, dibayar sebagian, lalu lunas; dalam status yang sama, terbaru dulu.
 - Sisa stok panen = berat panen − jumlah berat semua pengambilan (`Transaksi.stokKg`); pengambilan tidak boleh melebihi sisa stok.
 - Tagihan satu pengambilan = berat × harga per kg; total penjualan panen = jumlah semua pengambilan. Pembayaran menempel ke pengambilan, boleh dicicil, maksimal sebesar sisa tagihan pengambilan itu. Getter lama `Transaksi.pembeli/tanggalJual/beratTerjualKg/hargaPerKg/pembayaran` kini ringkasan dari semua pengambilan.
+- **Pembayaran punya id** (`Pembayaran.id`, dibuat acak saat dicatat: `Pembayaran.baru`). Pembayaran lama tanpa id (data lama di SQLite dan di JSON server) diberi id tetap dari isinya
+  (`Pembayaran.dariLama`: id pengambilan, tanggal, jumlah, nomor urut di antara yang kembar), jadi dua HP yang membaca data lama yang sama mendapat id yang sama dan dua pembayaran yang kembar tetap dua.
+- **Sisa dan stok tidak pernah negatif:** `Pengambilan.sisa` dan `Transaksi.stokKg` dibatasi minimal 0; selisihnya ada di `Pengambilan.kelebihanBayar` dan `Transaksi.kelebihanAmbilKg`
+  (`Transaksi.perluDiperiksa`). Data tidak dibuang; Detail Transaksi menampilkan tanda "Pembayaran lebih … Mungkin tercatat dua kali, mohon periksa." `Transaksi.sisaTagihan` = jumlah `sisa` tiap pengambilan.
 - Waktu kejadian = tanggal yang dipilih + jam saat menyimpan.
 - **Akun:** dengan server banyak akun, masing-masing datanya sendiri; tanpa server satu akun per HP; kata sandi minimal 8 karakter dan mengandung angka (aturan aplikasi; server minimal 8).
 - **Piutang pengepul** (`lib/data/piutang.dart`): dihitung **per pengambilan** (`Tagihan` = panen + pengambilan) yang masih ada sisanya.
@@ -286,7 +293,13 @@ migrasi otomatis: catatan yang sudah dijual menjadi satu pengambilan berid `p<id
   notifikasi dibaca, dan draft di HP dihapus (`Penyimpanan.kosongkanData`), lalu data akun baru diunduh dari server.
 - **Sinkronisasi (`AppStore.sinkronkan`):** SQLite tetap sumber utama (aplikasi tetap jalan tanpa internet).
   Dijalankan saat aplikasi dibuka, setelah masuk/buat akun, dan 2 detik setelah ada perubahan data.
-  Untuk tiap catatan/komoditas, versi dengan `diubah` terbaru yang dipakai; yang hanya ada di satu sisi disalin.
+  **Komoditas:** per baris, versi dengan `diubah` terbaru yang dipakai; yang hanya ada di satu sisi disalin.
+  **Catatan panen: digabung, bukan ditimpa** (sejak 20 Des 2026, untuk satu akun di dua HP; `lib/data/gabung.dart`, dipanggil di `AppStore._sinkronSekali`):
+  - Pengambilan dan pembayaran: gabungan menurut **id** dari kedua sisi (aplikasi tidak punya hapus, jadi yang ada di satu sisi berarti tambahan baru).
+  - Field (sayur, tanggal panen, berat panen; pada pengambilan: pengepul, tanggal, berat, harga): dibandingkan dengan salinan terakhir yang tersinkron (`sinkron_dasar`).
+    Bila hanya satu sisi yang berubah dari salinan itu, perubahannya dipakai. Bila kedua sisi mengubah field yang sama menjadi isi berbeda, atau belum ada salinan, dipakai sisi yang `diubah`-nya lebih baru (sama → server).
+  - Waktu `diubah` hasil gabungan = yang terbaru dari kedua sisi (bukan jam sinkron), supaya menyinkron tidak mengalahkan edit yang lebih baru di HP lain.
+  - Hasilnya diurutkan tetap dan baris yang isinya sudah sama dilewati, jadi menyinkron berulang tidak mengubah apa pun. Server dan skema tidak diubah: `id` pembayaran hanya tambahan di dalam JSON `pembayaran`; baris lama tanpa `id` tetap terbaca.
   HP baru: komoditas bawaan (`diubah` 0) diganti versi server. Ganti nama komoditas dicatat di pengaturan
   `ganti_nama_tertunda` dan dikirim ke server sebelum data lain. Galat sinkronisasi hanya dicatat ke log.
 
@@ -390,6 +403,7 @@ Saat `flutter run` berjalan: `r` hot reload, `R` hot restart, `q` berhenti.
 
 - **18 Des 2026 (setelah model stok):** `flutter analyze` bersih; `flutter test` lulus semua (112 test).
 - **19 Des 2026 (setelah patch prakiraan):** `flutter analyze` bersih; `flutter test` lulus semua (116 test).
+- **20 Des 2026 (setelah penggabungan data dua HP):** `flutter analyze` bersih; `flutter test` lulus semua (155 test).
 - **20 Des 2026 (setelah Laporan dirancang ulang):** `flutter analyze` bersih; `flutter test` lulus semua (137 test).
 - **18 Des 2026 (setelah ringan di HP):** `flutter analyze` → *No issues found*; `flutter test` → **102 test lulus** semua.
 - 18 Des 2026 (setelah Piutang Pengepul): 98 test lulus.
@@ -427,9 +441,16 @@ Saat `flutter run` berjalan: `r` hot reload, `R` hot restart, `q` berhenti.
 - **Lupa Kata Sandi (M22) masih tampilan prototype:** isian nomor HP dan kode (terisi contoh), tombol "Kirim Kode" hanya kembali ke Masuk.
   Kata sandi belum bisa diatur ulang dari aplikasi; pengguna diarahkan menghubungi tim pengembang (atur ulang di Supabase Auth).
 - Banyak akun hanya berarti data terpisah per akun; belum ada data bersama antar-akun atau peran (pemilik/karyawan).
+  Pemilik dan anak bisa memakai **satu akun di dua HP** (Opsi A di `docs/analisis-data-bersama.md`): catatan digabung saat sinkronisasi, bukan ditimpa (lihat 7a).
 - Ganti akun saat offline: catatan akun lama yang belum terkirim ke server hilang dari HP saat akun lain masuk.
-- Sinkronisasi memakai jam HP ("yang terakhir diubah menang"); bila dua HP mengubah catatan yang sama, perubahan yang lebih
-  lama hilang. Penghapusan tidak disinkronkan (aplikasi memang tidak punya hapus catatan/komoditas).
+- **Dua HP, satu akun (sisa risiko setelah penggabungan 20 Des 2026):**
+  - Pengambilan dan pembayaran dari dua HP tidak saling menghapus. Hanya bila dua HP **mengubah field yang sama** (mis. berat panen yang sama) menjadi isi berbeda, yang `diubah`-nya lebih baru menang dan yang lain hilang.
+  - Jam HP dipakai untuk menentukan "lebih baru" dalam kasus itu; jam yang berbeda jauh bisa memilih yang salah.
+  - Dua orang yang mencatat hal fisik yang sama (pembayaran atau pengambilan yang sama) menghasilkan dua catatan; aplikasi tidak menebak dan tidak membuang, hanya menandai (kelebihan bayar/ambil) di Detail Transaksi.
+  - Penghapusan tidak disinkronkan (aplikasi memang tidak punya hapus catatan/komoditas); ini yang membuat penggabungan aman.
+  - Sinkronisasi tidak real-time: perubahan HP lain baru terlihat setelah sinkron (buka aplikasi atau 2 detik setelah ada perubahan di HP itu). Komoditas tetap "yang terbaru menang" per baris.
+  - Semua HP harus memakai versi aplikasi baru. PWA atau APK lama yang masih terpakai menulis pembayaran tanpa id dan bisa membuat pembayaran terhitung ganda di HP lain.
+  - Cara pakai aman: satu akun untuk berdua; jangan mengedit panen yang sama pada saat bersamaan; sinkron dulu (buka aplikasi dengan internet) sebelum mulai mencatat; periksa tanda "mohon periksa" di Detail Transaksi.
 - Akun lokal lama (mis. `azkaazkiyaa` di simulator) tidak ada di server; setelah masuk dengan akun server, data HP itu ikut
   terkirim ke akun server tersebut.
 - Belum ada tanda di layar apakah data sudah tersinkron.
@@ -465,6 +486,10 @@ Saat `flutter run` berjalan: `r` hot reload, `R` hot restart, `q` berhenti.
 ## 16. Riwayat perubahan
 
 Catatan terbaru di atas.
+
+- **20 Des 2026**: **Opsi A data bersama dikerjakan (disetujui pemilik): satu akun di dua HP, catatan digabung saat sinkronisasi.** `Pembayaran` punya `id` (pembayaran lama diberi id tetap dari isinya), SQLite versi 5
+  (`pembayaran.kode`, tabel `sinkron_dasar`), `lib/data/gabung.dart` (`gabungkanTransaksi`, gabung tiga arah dengan salinan terakhir yang tersinkron), `AppStore._sinkronSekali` memakainya;
+  `sisa` dan stok tidak pernah negatif dan Detail Transaksi menandai kelebihan bayar/ambil. Server dan skema Supabase tidak diubah. 18 test baru (`sinkron_test.dart`, `riwayat_detail_test.dart`); total 155 lulus.
 
 - **20 Des 2026**: Folder `build/` dihapus (±5,4 GB) dan APK dibangun ulang (`--split-per-abi`, `.env`) dari kode terbaru; salinan arm64 disimpan di `apk/` (masuk `.gitignore`). Tanpa perubahan kode.
 
@@ -533,7 +558,7 @@ Catatan terbaru di atas.
   Pengepul mengambil sebagian stok lewat **Catat Pengambilan (M09, menggantikan Lengkapi Penjualan)**: satu panen bisa punya banyak
   pengambilan (pengepul, berat, harga berbeda), pembayaran menempel ke pengambilan, Piutang Pengepul dihitung per pengambilan. Layar baru
   **Stok Sayur (M33)**; Beranda: menu cepat "Catat Pengambilan" (menggantikan "Lengkapi Harga"); status "Menunggu Penjualan" kini berlabel
-  "Di Stok". Detail (M04) dan Ubah Data (M18) menampilkan/ mengubah tiap pengambilan; rute M10/M14/M28 memakai id pengambilan. **SQLite versi 4**
+  "Di Stok". Detail (M04) dan Ubah Data (M18) menampilkan/ mengubah tiap pengambilan; rute M10/M14/M28 memakai id pengambilan. **SQLite versi 4 (kini 5, lihat bagian 7)**
   (tabel `pengambilan`, migrasi otomatis dari data lama); sinkron server menyimpan `pengambilan` jsonb (kolom baru di `supabase/schema.sql`,
   dijalankan di server 18 Des 2026). Test baru `stok_pengambilan_test.dart`; test Figma M05–M09/M16/M18/M28 disesuaikan karena tata letak dan teks
   sengaja berubah.

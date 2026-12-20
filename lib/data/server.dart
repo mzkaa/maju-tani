@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/komoditas.dart';
@@ -117,7 +116,6 @@ class Server {
     await _sb.from('transaksi').update({'komoditas': baru}).eq('komoditas', lama);
   }
 
-  @visibleForTesting
   static Map<String, Object?> dariTransaksi(Berwaktu<Transaksi> b) {
     final t = b.data;
     return {
@@ -131,9 +129,7 @@ class Server {
       'berat_terjual_kg': t.beratTerjualKg,
       'harga_per_kg': t.hargaPerKg,
       'pembeli': t.pembeli,
-      'pembayaran': [
-        for (final p in t.pembayaran) {'tanggal': _iso(p.tanggal), 'jumlah': p.jumlah},
-      ],
+      'pembayaran': [for (final p in t.pembayaran) _bayarKeJson(p)],
       // Sumber yang dipakai: daftar pengambilan beserta pembayarannya.
       'pengambilan': [
         for (final a in t.pengambilan)
@@ -143,21 +139,35 @@ class Server {
             'tanggal': _iso(a.tanggal),
             'berat_kg': a.beratKg,
             'harga_per_kg': a.hargaPerKg,
-            'pembayaran': [
-              for (final p in a.pembayaran) {'tanggal': _iso(p.tanggal), 'jumlah': p.jumlah},
-            ],
+            'pembayaran': [for (final p in a.pembayaran) _bayarKeJson(p)],
           },
       ],
       'diubah': _iso(b.diubah),
     };
   }
 
-  static List<Pembayaran> _bayar(Object? daftar) => [
-    for (final p in (daftar as List? ?? const []))
-      Pembayaran(tanggal: _tanggal(p['tanggal'])!, jumlah: p['jumlah'] as int),
-  ];
+  static Map<String, Object?> _bayarKeJson(Pembayaran p) => {
+    'id': p.id,
+    'tanggal': _iso(p.tanggal),
+    'jumlah': p.jumlah,
+  };
 
-  @visibleForTesting
+  /// Pembayaran satu pengambilan. Data lama di server belum punya `id`: id tetapnya dibuat dari isinya
+  /// ([Pembayaran.dariLama]), sama dengan yang dipakai database HP, jadi data lama tetap terbaca dan tidak berganda.
+  static List<Pembayaran> _bayar(Object? daftar, String pengambilanId) {
+    final ada = <Pembayaran>[];
+    final lama = <({DateTime tanggal, int jumlah})>[];
+    for (final p in (daftar as List? ?? const [])) {
+      final tanggal = _tanggal(p['tanggal'])!;
+      final jumlah = p['jumlah'] as int;
+      final id = p['id'] as String?;
+      id == null
+          ? lama.add((tanggal: tanggal, jumlah: jumlah))
+          : ada.add(Pembayaran(id: id, tanggal: tanggal, jumlah: jumlah));
+    }
+    return [...ada, ...Pembayaran.dariLama(pengambilanId, lama)];
+  }
+
   static Transaksi keTransaksi(Map<String, dynamic> r) {
     final id = r['id'] as String;
     final daftar = r['pengambilan'] as List?;
@@ -171,7 +181,7 @@ class Server {
             tanggal: _tanggal(a['tanggal'])!,
             beratKg: a['berat_kg'] as int,
             hargaPerKg: a['harga_per_kg'] as int,
-            pembayaran: _bayar(a['pembayaran']),
+            pembayaran: _bayar(a['pembayaran'], a['id'] as String),
           ),
       ];
     } else if (r['tanggal_jual'] != null && r['berat_terjual_kg'] != null && r['harga_per_kg'] != null) {
@@ -183,7 +193,7 @@ class Server {
           tanggal: _tanggal(r['tanggal_jual'])!,
           beratKg: r['berat_terjual_kg'] as int,
           hargaPerKg: r['harga_per_kg'] as int,
-          pembayaran: _bayar(r['pembayaran']),
+          pembayaran: _bayar(r['pembayaran'], 'p$id'),
         ),
       ];
     } else {

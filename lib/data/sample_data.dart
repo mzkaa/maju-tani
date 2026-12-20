@@ -66,7 +66,7 @@ abstract final class SampleData {
       beratTerjualKg: 80,
       hargaPerKg: 4000,
       pembeli: 'Pak Ujang',
-      pembayaran: [Pembayaran(tanggal: DateTime(2026, 11, 2, 14, 5), jumlah: 200000)],
+      pembayaran: [Pembayaran(id: 'bs1', tanggal: DateTime(2026, 11, 2, 14, 5), jumlah: 200000)],
     ),
     Transaksi.terjual(
       id: 't4',
@@ -78,7 +78,7 @@ abstract final class SampleData {
       beratTerjualKg: 58,
       hargaPerKg: 7000,
       pembeli: 'Bu Euis',
-      pembayaran: [Pembayaran(tanggal: DateTime(2026, 10, 29, 10, 0), jumlah: 406000)],
+      pembayaran: [Pembayaran(id: 'bs2', tanggal: DateTime(2026, 10, 29, 10, 0), jumlah: 406000)],
     ),
     Transaksi.terjual(
       id: 't5',
@@ -90,7 +90,7 @@ abstract final class SampleData {
       beratTerjualKg: 40,
       hargaPerKg: 9000,
       pembeli: 'Pak Asep',
-      pembayaran: [Pembayaran(tanggal: DateTime(2026, 10, 23, 8, 45), jumlah: 360000)],
+      pembayaran: [Pembayaran(id: 'bs3', tanggal: DateTime(2026, 10, 23, 8, 45), jumlah: 360000)],
     ),
     Transaksi.terjual(
       id: 't6',
@@ -102,7 +102,7 @@ abstract final class SampleData {
       beratTerjualKg: 105,
       hargaPerKg: 5000,
       pembeli: 'Bu Imas',
-      pembayaran: [Pembayaran(tanggal: DateTime(2026, 10, 16, 9, 30), jumlah: 525000)],
+      pembayaran: [Pembayaran(id: 'bs4', tanggal: DateTime(2026, 10, 16, 9, 30), jumlah: 525000)],
     ),
   ];
 

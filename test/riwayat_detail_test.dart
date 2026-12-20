@@ -1,9 +1,14 @@
+import 'package:flutter/material.dart' show MaterialApp;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:maju_tani/data/app_store.dart';
+import 'package:provider/provider.dart';
 import 'package:maju_tani/router.dart';
 
 import 'package:maju_tani/widgets/kartu_transaksi.dart';
 
 import 'figma_helper.dart';
+
+AppStore s(WidgetTester tester) => Provider.of<AppStore>(tester.element(find.byType(MaterialApp)), listen: false);
 
 void main() {
   testWidgets('M03 Riwayat sesuai posisi Figma', (tester) async {
@@ -22,6 +27,24 @@ void main() {
     await tester.tap(find.text('Belum lunas (2)'));
     await tester.pump();
     expect(find.byType(KartuTransaksi), findsNWidgets(2));
+  });
+
+  testWidgets('Detail Transaksi menandai pembayaran yang melebihi tagihan dan tidak menandai yang wajar', (
+    tester,
+  ) async {
+    await siapkanLayarFigma(tester);
+    await tampilkan(tester, Rute.detail('t3'));
+    expect(find.textContaining('mohon periksa'), findsNothing);
+
+    // Sisa tagihan Rp 120.000; dua orang mencatat pelunasan yang sama.
+    final a = s(tester).cariTransaksi('t3')!.pengambilan.single;
+    for (var i = 0; i < 2; i++) {
+      s(tester).catatPembayaran(a.id, tanggal: DateTime(2026, 11, 5), jumlah: 120000);
+    }
+    await tester.pump();
+    expect(s(tester).cariTransaksi('t3')!.perluDiperiksa, isTrue);
+    expect(find.textContaining('Pembayaran lebih Rp 120.000'), findsOneWidget);
+    expect(find.text('Rp 0'), findsWidgets); // sisa tidak negatif
   });
 
   testWidgets('M04 Detail Transaksi sesuai posisi Figma', (tester) async {

@@ -1,12 +1,39 @@
+import 'dart:math' as math;
+
 /// Status sebuah catatan panen, dihitung dari data penjualan & pembayaran.
 enum StatusTransaksi { menungguPenjualan, menungguPembayaran, dibayarSebagian, lunas }
 
-/// Satu pembayaran dari pembeli.
+/// Satu pembayaran dari pembeli. [id] membedakan pembayaran satu dengan yang lain (juga yang tanggal dan
+/// jumlahnya sama) supaya dua HP bisa menggabungkan catatan tanpa menghapus atau menggandakan pembayaran.
 class Pembayaran {
-  const Pembayaran({required this.tanggal, required this.jumlah});
+  const Pembayaran({required this.id, required this.tanggal, required this.jumlah});
 
+  /// Pembayaran baru dengan id acak yang unik antar-HP.
+  factory Pembayaran.baru({required DateTime tanggal, required int jumlah}) =>
+      Pembayaran(id: _idBaru(), tanggal: tanggal, jumlah: jumlah);
+
+  final String id;
   final DateTime tanggal;
   final int jumlah; // rupiah
+
+  static final _acak = math.Random.secure();
+
+  static String _idBaru() => 'b${DateTime.now().microsecondsSinceEpoch}${_acak.nextInt(1 << 32).toRadixString(36)}';
+
+  /// Memberi id tetap pada pembayaran lama yang belum punya id: dari id pengambilan, tanggal, jumlah, dan nomor urut
+  /// di antara pembayaran yang kembar (tanggal dan jumlah sama). Dua HP yang membaca data lama yang sama
+  /// mendapat id yang sama; pembayaran kembar tetap dua.
+  static List<Pembayaran> dariLama(String pengambilanId, Iterable<({DateTime tanggal, int jumlah})> daftar) {
+    final urutan = <String, int>{};
+    return [
+      for (final p in daftar)
+        () {
+          final dasar = '$pengambilanId:${p.tanggal.millisecondsSinceEpoch}:${p.jumlah}';
+          final ke = urutan.update(dasar, (n) => n + 1, ifAbsent: () => 0);
+          return Pembayaran(id: 'lama:$dasar:$ke', tanggal: p.tanggal, jumlah: p.jumlah);
+        }(),
+    ];
+  }
 }
 
 /// Satu kali pengepul mengambil sebagian hasil panen, beserta pembayarannya.
@@ -32,7 +59,13 @@ class Pengambilan {
   /// Tagihan pengambilan ini (berat × harga).
   int get total => beratKg * hargaPerKg;
   int get totalDibayar => pembayaran.fold(0, (s, p) => s + p.jumlah);
-  int get sisa => total - totalDibayar;
+
+  /// Sisa tagihan, tidak pernah negatif. Pembayaran yang melebihi tagihan (mis. tercatat dua kali di dua HP)
+  /// tidak dibuang; selisihnya ada di [kelebihanBayar].
+  int get sisa => math.max(0, total - totalDibayar);
+
+  /// Pembayaran di atas tagihan; 0 bila wajar.
+  int get kelebihanBayar => math.max(0, totalDibayar - total);
 
   /// Status pembayaran pengambilan ini (tidak pernah [StatusTransaksi.menungguPenjualan]).
   StatusTransaksi get status {
@@ -129,8 +162,15 @@ class Transaksi {
   /// Berat yang sudah diambil pengepul; null bila belum ada pengambilan.
   int? get beratTerjualKg => sudahDijual ? pengambilan.fold<int>(0, (s, p) => s + p.beratKg) : null;
 
-  /// Sisa stok di tangan sendiri.
-  int get stokKg => beratPanenKg - (beratTerjualKg ?? 0);
+  /// Sisa stok di tangan sendiri, tidak pernah negatif. Pengambilan yang melebihi panen (mis. tercatat dua kali
+  /// di dua HP) tidak dibuang; selisihnya ada di [kelebihanAmbilKg].
+  int get stokKg => math.max(0, beratPanenKg - (beratTerjualKg ?? 0));
+
+  /// Berat pengambilan di atas hasil panen; 0 bila wajar.
+  int get kelebihanAmbilKg => math.max(0, (beratTerjualKg ?? 0) - beratPanenKg);
+
+  /// Ada catatan yang perlu diperiksa: pembayaran atau pengambilan melebihi yang seharusnya.
+  bool get perluDiperiksa => kelebihanAmbilKg > 0 || pengambilan.any((a) => a.kelebihanBayar > 0);
 
   /// Tanggal pengambilan terakhir.
   DateTime? get tanggalJual =>
@@ -160,7 +200,8 @@ class Transaksi {
 
   int get totalDibayar => pengambilan.fold(0, (s, p) => s + p.totalDibayar);
 
-  int get sisaTagihan => totalPenjualan - totalDibayar;
+  /// Jumlah sisa tagihan semua pengambilan (kelebihan bayar satu pengambilan tidak mengurangi yang lain).
+  int get sisaTagihan => pengambilan.fold(0, (s, a) => s + a.sisa);
 
   StatusTransaksi get status {
     if (!sudahDijual) return StatusTransaksi.menungguPenjualan;

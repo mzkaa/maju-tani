@@ -38,18 +38,23 @@ class Penyimpanan {
     final db = await f.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 4,
+        version: 5,
         onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
         onCreate: (db, versi) async {
           await _buatTabel(db);
           await _buatTabelAkun(db);
           await _tambahKolomDiubah(db);
           await _buatTabelPengambilan(db);
+          await _tambahKodePembayaranDanDasar(db);
         },
         onUpgrade: (db, lama, baru) async {
           if (lama < 2) await _buatTabelAkun(db);
           if (lama < 3) await _tambahKolomDiubah(db);
           if (lama < 4) await _migrasiPengambilan(db);
+          if (lama < 5) {
+            await _tambahKodePembayaranDanDasar(db);
+            await _isiKodePembayaranLama(db);
+          }
         },
       ),
     );
@@ -98,6 +103,32 @@ class Penyimpanan {
     await db.execute("UPDATE pembayaran SET pengambilan_id = 'p' || transaksi_id");
   }
 
+  /// Versi 5: tiap pembayaran punya kode (id) tetap, dan tabel salinan terakhir yang tersinkron per catatan
+  /// (`sinkron_dasar`, dipakai menggabungkan perubahan dari dua HP). Hanya menambah; data lama tidak diubah.
+  static Future<void> _tambahKodePembayaranDanDasar(Database db) async {
+    await db.execute('ALTER TABLE pembayaran ADD COLUMN kode TEXT');
+    await db.execute('CREATE TABLE sinkron_dasar (transaksi_id TEXT PRIMARY KEY, json TEXT NOT NULL)');
+  }
+
+  /// Pembayaran lama diberi kode tetap yang sama dengan hasil [Pembayaran.dariLama], supaya HP lain yang
+  /// membaca data lama dari server mendapat kode yang sama.
+  static Future<void> _isiKodePembayaranLama(Database db) async {
+    final perPengambilan = <String, List<Map<String, Object?>>>{};
+    for (final r in await db.query('pembayaran', orderBy: 'id')) {
+      perPengambilan.putIfAbsent(r['pengambilan_id'] as String? ?? 'p${r['transaksi_id']}', () => []).add(r);
+    }
+    final b = db.batch();
+    for (final MapEntry(key: ambilId, value: baris) in perPengambilan.entries) {
+      final kode = Pembayaran.dariLama(ambilId, [
+        for (final r in baris) (tanggal: _tanggal(r['tanggal'])!, jumlah: r['jumlah']! as int),
+      ]);
+      for (final (i, r) in baris.indexed) {
+        b.update('pembayaran', {'kode': kode[i].id}, where: 'id = ?', whereArgs: [r['id']]);
+      }
+    }
+    await b.commit(noResult: true);
+  }
+
   static Future<void> _buatTabel(Database db) async {
     final b = db.batch()
       ..execute('''
@@ -144,6 +175,7 @@ class Penyimpanan {
     final b = _db.batch()
       ..delete('pembayaran')
       ..delete('pengambilan')
+      ..delete('sinkron_dasar')
       ..delete('transaksi')
       ..delete('komoditas')
       ..delete('notif_dibaca');
@@ -153,11 +185,20 @@ class Penyimpanan {
 
   Future<DataTersimpan> muat() async {
     final bayar = <String, List<Pembayaran>>{};
+    final tanpaKode = <String, List<({DateTime tanggal, int jumlah})>>{};
     for (final r in await _db.query('pembayaran', orderBy: 'tanggal, id')) {
-      bayar
-          .putIfAbsent(r['pengambilan_id'] as String? ?? 'p${r['transaksi_id']}', () => [])
-          .add(Pembayaran(tanggal: _tanggal(r['tanggal'])!, jumlah: r['jumlah']! as int));
+      final ambilId = r['pengambilan_id'] as String? ?? 'p${r['transaksi_id']}';
+      final tanggal = _tanggal(r['tanggal'])!;
+      final jumlah = r['jumlah']! as int;
+      final kode = r['kode'] as String?;
+      if (kode == null) {
+        tanpaKode.putIfAbsent(ambilId, () => []).add((tanggal: tanggal, jumlah: jumlah));
+      } else {
+        bayar.putIfAbsent(ambilId, () => []).add(Pembayaran(id: kode, tanggal: tanggal, jumlah: jumlah));
+      }
     }
+    // Berjaga-jaga: baris tanpa kode (seharusnya sudah diisi saat upgrade) mendapat kode tetap dari isinya.
+    tanpaKode.forEach((ambilId, daftar) => (bayar[ambilId] ??= []).addAll(Pembayaran.dariLama(ambilId, daftar)));
     final ambil = <String, List<Pengambilan>>{};
     for (final r in await _db.query('pengambilan', orderBy: 'tanggal, rowid')) {
       ambil
@@ -232,6 +273,7 @@ class Penyimpanan {
       });
       for (final b in a.pembayaran) {
         await tx.insert('pembayaran', {
+          'kode': b.id,
           'transaksi_id': t.id,
           'pengambilan_id': a.id,
           'tanggal': b.tanggal.millisecondsSinceEpoch,
@@ -264,6 +306,21 @@ class Penyimpanan {
       );
     }
   });
+
+  /// Salinan terakhir yang sudah tersinkron per catatan (id catatan → JSON), pembanding saat menggabungkan.
+  Future<Map<String, String>> muatDasar() async => {
+    for (final r in await _db.query('sinkron_dasar')) r['transaksi_id']! as String: r['json']! as String,
+  };
+
+  Future<void> simpanDasar(Map<String, String> dasar) async {
+    if (dasar.isEmpty) return;
+    final b = _db.batch();
+    dasar.forEach(
+      (id, json) =>
+          b.insert('sinkron_dasar', {'transaksi_id': id, 'json': json}, conflictAlgorithm: ConflictAlgorithm.replace),
+    );
+    await b.commit(noResult: true);
+  }
 
   Future<WaktuDiubah> waktuDiubah() async {
     Future<Map<String, DateTime>> baca(String tabel, String kunci) async => {

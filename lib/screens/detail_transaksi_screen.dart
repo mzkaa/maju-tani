@@ -54,6 +54,7 @@ class DetailTransaksiScreen extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           _KartuSisa(t),
+                          if (t.perluDiperiksa) ...[const SizedBox(height: 11), _TandaPeriksa(t)],
                           // Tombol disembunyikan bila sudah lunas (keadaan ini tidak ada di Figma).
                           // Satu tombol per pengambilan yang belum lunas.
                           for (final a in t.pengambilan)
@@ -158,6 +159,36 @@ class _KartuSisa extends StatelessWidget {
           Text(
             'Sudah dibayar ${Format.rupiah(t.totalDibayar)} dari ${Format.rupiah(t.totalPenjualan)} ($persen%)',
             style: AppText.isiKartu,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Tanda bila pembayaran atau pengambilan melebihi yang seharusnya (mis. tercatat dua kali di dua HP).
+/// Tidak ada data yang dibuang; pemilik yang memutuskan.
+class _TandaPeriksa extends StatelessWidget {
+  const _TandaPeriksa(this.t);
+
+  final Transaksi t;
+
+  @override
+  Widget build(BuildContext context) {
+    final lebihBayar = t.pengambilan.fold(0, (s, a) => s + a.kelebihanBayar);
+    final baris = [
+      if (lebihBayar > 0) 'Pembayaran lebih ${Format.rupiah(lebihBayar)}',
+      if (t.kelebihanAmbilKg > 0) 'Pengambilan lebih ${Format.kg(t.kelebihanAmbilKg)} dari panen',
+    ];
+    return KotakKaca(
+      radius: 14,
+      padding: const EdgeInsets.all(14),
+      child: Row(
+        children: [
+          const AppIcon(Ikon.alert, size: 22, color: AppColors.oranyeAngka),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text('${baris.join(' · ')}. Mungkin tercatat dua kali, mohon periksa.', style: AppText.isiKartu),
           ),
         ],
       ),
